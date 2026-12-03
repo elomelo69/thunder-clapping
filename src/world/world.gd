@@ -238,7 +238,8 @@ func _spawn_boss() -> void:
 	boss.died.connect(_on_boss_died)
 	boss.health_changed.connect(func(cur: float, mx: float) -> void:
 		if _boss_fight:
-			hud.update_boss(cur, mx))
+			hud.update_boss(cur, mx)
+			hud.set_boss_phase(boss.phase))
 
 
 func _connect_plots() -> void:
@@ -565,26 +566,53 @@ func _on_boss_zone() -> void:
 	if _boss_fight:
 		return
 	_boss_fight = true
+	player.controllable = false
+	_boss.set_physics_process(false)
+	# Cinematic beat: the camera leans in, the ground shakes, then Gorehorn
+	# wakes. Control returns only after the dialogue closes.
+	var cam := player.camera
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(cam, "zoom", Vector2(1.24, 1.24), 1.1)
+	tw.tween_property(cam, "offset", Vector2(0, 0), 0.6)
+	Audio.play_music("boss", 1.0)
+	Audio.play_sfx("boss_roar", 0.06, 1.0)
+	cam.shake(8.0, 1.0)
+	CombatFX.effect(_boss.get_parent(), _boss.global_position - Vector2(0, 18), "dust")
+	CombatFX.toast_banner(hud, "GOREHORN")
 	_boss.set_physics_process(true)
 	hud.show_boss("Gorehorn, the Old Road Ogre", _boss.max_health)
-	Audio.play_music("boss", 1.0)
 	Game.set_objective("Defeat Gorehorn.")
 	await dialogue.run("Gorehorn", [
 		"SMALL. THING. THIS ROAD IS MINE.",
 		"COME. I WILL PLANT YOU.",
 	])
+	var back := create_tween()
+	back.tween_property(cam, "zoom", Vector2(1.0, 1.0), 0.7)
 	player.controllable = true
 
 
 func _on_boss_died(_e: Enemy) -> void:
 	_boss_fight = false
 	hud.hide_boss()
+	hud.set_boss_phase(1)
 	Game.flags["boss_defeated"] = true
 	Game.add_coins(120)
-	Game.add_xp(80)
+	Game.add_xp(120)
 	Game.set_objective("Gorehorn is dead. The east wood is safe.")
 	Audio.play_music("explore", 1.5)
 	CombatFX.toast_banner(hud, "GOREHORN DEFEATED")
+	# The kill gets room to breathe: hold the camera, then pull back out.
+	var cam := player.camera
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(cam, "zoom", Vector2(1.3, 1.3), 0.5)
+	tw.tween_property(cam, "offset", Vector2(0, -10), 0.5)
+	cam.shake(9.0, 0.9)
+	await get_tree().create_timer(1.6).timeout
+	var out := create_tween()
+	out.tween_property(cam, "zoom", Vector2(1.0, 1.0), 0.9)
+	out.tween_callback(func() -> void: player.controllable = true)
 
 
 # ------------------------------------------------------------------ events
@@ -615,7 +643,7 @@ func _on_player_died() -> void:
 
 func _retry() -> void:
 	Game.player_health = Game.player_max_health
-	Game.player_stamina = Game.player_max_health
+	Game.player_stamina = Game.stamina_max()
 	Game.checkpoint = Vector2(27 * 32, 34 * 32)
 	Router.change_scene("res://src/world/world.tscn")
 
@@ -777,9 +805,85 @@ func _update_region_audio() -> void:
 			Audio.play_music(track)
 
 
+func _equip_for_shot(weapon: String, armor: String) -> void:
+	# Screenshot helper: set equipment directly so the "Equipped ..." toasts do
+	# not sit in the frame.
+	Game.add_item(weapon, 1)
+	Game.add_item(armor, 1)
+	Game.equipment["weapon"] = weapon
+	Game.equipment["armor"] = armor
+
+
+var _shot_done := false
+
+
 func _take_screenshot(farm_view: bool = false) -> void:
+	# Watchdog: a screenshot run must never leave a headless window alive.
+	_shot_watchdog()
 	await get_tree().create_timer(0.6).timeout
-	if "--pond" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	var settle := 1.0
+	if "--combat" in args:
+		settle = 0.22
+		player.global_position = builder.tile_pos(31.0, 29.5)
+		_equip_for_shot("sword", "leather_vest")
+		player.camera.zoom = Vector2(1.35, 1.35)
+		settle = 0.22
+		var mobs := get_tree().get_nodes_in_group("enemies")
+		var placed := 0
+		for mob: Node in mobs:
+			var e := mob as Enemy
+			if e == null or e.kind == "boss" or e.dead:
+				continue
+			e.global_position = player.global_position + (Vector2(46, 4) if placed == 0
+				else Vector2(70, 26))
+			placed += 1
+			if placed >= 2:
+				break
+		await get_tree().create_timer(0.5).timeout
+		player.facing = Vector2.RIGHT
+		player._start_attack("heavy")
+		for mob: Node in get_tree().get_nodes_in_group("enemies"):
+			var e := mob as Enemy
+			if e != null and not e.dead and e.kind != "boss" \
+					and e.global_position.distance_to(player.global_position) < 110.0:
+				e.state = Enemy.State.WINDUP
+				e._state_time = 0.0
+				e._attack_variant = "basic"
+				e.facing = (player.global_position - e.global_position).normalized()
+		await get_tree().create_timer(0.12).timeout
+	elif "--boss" in args:
+		player.global_position = builder.tile_pos(32, 31)
+		_equip_for_shot("war_axe", "iron_vest")
+		player.facing = Vector2.UP
+		if _boss != null and is_instance_valid(_boss):
+			_boss.global_position = player.global_position + Vector2(0, -64)
+			_boss.set_physics_process(true)
+			_boss.health = _boss.max_health * 0.3
+			_boss.phase = 3
+			_boss.state = Enemy.State.WINDUP
+			_boss._state_time = 0.0
+			_boss._attack_variant = "quake"
+			_boss.facing = Vector2.DOWN
+			hud.show_boss("Gorehorn, the Old Road Ogre", _boss.max_health)
+			hud.update_boss(_boss.health, _boss.max_health)
+			hud.set_boss_phase(3)
+			Audio.play_music("boss", 1.0)
+		player.camera.zoom = Vector2(1.25, 1.25)
+		settle = 0.3
+	elif "--gear" in args:
+		player.global_position = builder.tile_pos(28, 36)
+		_equip_for_shot("sword", "leather_vest")
+		player.facing = Vector2.DOWN
+		player.camera.zoom = Vector2(2.1, 2.1)
+		await get_tree().create_timer(1.2).timeout
+	elif "--stats" in args:
+		player.global_position = builder.tile_pos(28, 36)
+		Game.add_xp(240)
+		Game.skill_points = 3
+		inventory.open()
+		await get_tree().create_timer(0.4).timeout
+	elif "--pond" in args:
 		player.global_position = builder.tile_pos(58, 23.5)
 	elif "--guild" in OS.get_cmdline_user_args():
 		player.global_position = builder.tile_pos(34, 26.6)
@@ -787,7 +891,7 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		player.global_position = builder.tile_pos(19, 43)
 	else:
 		player.global_position = builder.tile_pos(28, 36)
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(settle).timeout
 	var img := get_viewport().get_texture().get_image()
 	var file := "shot_world.png"
 	if farm_view:
@@ -796,7 +900,24 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		file = "shot_guild.png"
 	elif "--pond" in OS.get_cmdline_user_args():
 		file = "shot_pond.png"
+	if "--combat" in args:
+		file = "shot_combat.png"
+	elif "--gear" in args:
+		file = "shot_gear.png"
+	elif "--boss" in args:
+		file = "shot_boss.png"
+	elif "--stats" in args:
+		file = "shot_stats.png"
 	var path := ProjectSettings.globalize_path("res://.tools/" + file)
 	img.save_png(path)
-	print("SCREENSHOT ", path)
+	print("SCREENSHOT ", path, " at ", player.global_position)
+	_shot_done = true
 	get_tree().quit()
+
+
+func _shot_watchdog() -> void:
+	await get_tree().create_timer(12.0, true).timeout
+	if not _shot_done:
+		push_warning("Screenshot run timed out; forcing quit.")
+		print("SCREENSHOT TIMEOUT")
+		get_tree().quit(1)

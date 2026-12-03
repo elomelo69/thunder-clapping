@@ -319,7 +319,85 @@ edited in one place. Nothing was downloaded; all new art is original code-drawn 
   toggling and controller input. New props are decorative or small colliders; no gameplay metric
   was measured beyond the automated checks.
 
-## 11. Repository state
+## 11. Phase 4 — character, animation and combat overhaul
+
+### Attributes and progression
+
+Ashraful now has five attributes (strength, agility, vitality, endurance, intelligence), all starting
+at 3, and earns one skill point per level. Points are spent in the satchel panel, which shows each
+attribute's exact effect: +0.9 attack, +2.2% speed and +1.2% crit, +5 max health, +8 stamina, or +4%
+experience. The multipliers are deliberately small — a level 1 character still dies to two ogre hits —
+and nothing is hidden behind an opaque "power" stat. Base attack is `7 + strength * 0.9 + level * 0.7`,
+so early weapons remain meaningful. Crit chance is capped at 60%. The F–S guild ranks, commission
+flow and farming economy are untouched; new weapons cost 140–380 coins or mid-tier materials, which
+keeps selling crops and trophies relevant to combat upgrades.
+
+### Weapon styles
+
+`ItemDB.STYLES` defines six profiles: fists, sword, dagger, war axe, spear and bow. A style changes
+damage, stamina cost, reach, hit radius, knockback, combo length, crit chance, animation speed and
+whether the attack is ranged. The dagger is a fast four-hit flurry with +14% crit; the axe is a slow
+two-hit cleave with heavy knockback; the spear outranges every monster; the bow fires `ArrowProjectile`
+instances that reuse the same damage pipeline, including crits. Attack durations and hit windows are
+divided by the style speed, so a dagger swing genuinely resolves faster rather than just looking fast.
+
+### Movement and feel
+
+Movement uses acceleration and friction instead of setting velocity directly, walk/run playback is
+scaled by actual speed so footfalls match motion, and the camera adds a capped look-ahead offset. The
+state machine is explicit (idle, move, attack, dodge, hurt, block, dead); attack, dodge and block all
+commit for their duration, which removes the old slide-out-of-animation problem. Guarding shuffles
+slowly and drains stamina; a 0.2 s parry window after raising the guard negates damage, staggers the
+attacker and opens a damage window. Running out of stamina while blocking breaks the guard. Dodging
+keeps its i-frames and now leaves a landing dust puff; sprinting kicks up dust on footfalls.
+
+### Visible equipment
+
+The player draws two extra sprite layers: a held weapon (sword, dagger, war axe, spear or bow,
+rotated and offset per state and facing) and a shoulder/collar armour layer for leather or iron. Both
+come from the existing procedural generators, so no external assets were introduced. Equipment
+progression is therefore visible on the character itself, not only in a stat line.
+
+### Monster intelligence
+
+`Enemy` gained ALERT and RETREAT states, a ground telegraph sprite that pulses during wind-ups, and
+stuck detection. Monsters now notice the player with a short alert delay, chase with steering that
+probes both shoulders and commits to a sidestep when both are blocked, and break off below 30% health
+to retreat and regenerate slowly. A `stagger()` hook is what a successful parry calls. Bosses ignore
+the retreat rule and instead escalate through three phases at 66% and 33% health; each phase adds
+attack choices (slam, charge, quake), and the special attacks end in a longer recovery with 1.5×
+damage taken. Phases are monotonic, so healing cannot walk the fight back to an easier pattern set.
+
+### Boss presentation
+
+Entering Gorehorn's clearing now leans the camera in, shakes the ground, roars and holds control until
+the dialogue closes; victory holds a zoomed beat before returning control. The HUD boss bar labels the
+current phase. The fight is fast but readable: every special attack has a visibly longer wind-up and
+leaves an explicit "OPEN" window.
+
+### Save and transaction hardening
+
+Two real edge cases were found and fixed. Loading fell back to the backup only when the primary file
+was unreadable; a readable but invalid primary (an interrupted or hand-edited write) refused to load
+even with a good backup present. Loading now tries the primary and then the backup, validating each.
+More seriously, saving while the primary was corrupt rotated that corrupt file into the backup slot,
+destroying the last good generation; rotation now only happens when the current primary is valid.
+Validation also rejects negative inventory stacks, non-finite vitals, unknown equipment value types
+and malformed attribute blocks, while treating Phase 4 fields as optional so older saves still load
+with the starting attributes. `SAVE_VERSION` stays at 2.
+
+### Verification
+
+- **300 checks, 0 failures** (was 206); 67 new Phase 4 checks and 25 extra content checks from the new
+  items. Details are in `TEST_REPORT.md`.
+- Import, the full headless suite and windowed `--shot --gear/--combat/--boss` captures all completed;
+  the four new frames are committed in `docs/screenshots/`.
+- A screenshot watchdog was added after one capture run hung with a stale script parse error; shot
+  runs now force-quit after 12 s instead of leaving a window alive.
+- Not verified: a hand-played pass through parries, combos, the bow, monster pursuit and the boss
+  fight; audio feel; controller input; and live difficulty tuning.
+
+## 12. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

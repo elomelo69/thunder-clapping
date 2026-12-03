@@ -18,20 +18,21 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run after the Phase 3 graphics and environment pass:
+Latest run after the Phase 4 character, animation and combat pass:
 
 ```
-checks: 206   failures: 0
+checks: 300   failures: 0
   state      21
-  content    44
+  content    69
   assets      9
   combat     13
   farming     8
   economy     2
   guild       6
-  save        9
+  save       11
   patch      32
   expansion  37
+  phase4     67
   world      25
 RESULT: PASS
 ```
@@ -48,15 +49,16 @@ quitting so stopped playbacks are released deterministically.
 | Group | Checks | What is asserted |
 | --- | --- | --- |
 | State | 21 | autoload registration (`Game`, `Audio`, `SaveManager`, `Router`), new-run defaults, inventory stacking/removal limits, coin add/spend/overspend, XP and levels, skill unlock, midnight rollover, daily contract refresh |
-| Content data | 44 | crop seed/yield/stage data, recipe outputs and materials, item icons on disk for every item |
+| Content data | 69 | crop seed/yield/stage data, recipe outputs and materials, item icons on disk for every item (including the five weapon styles and two armour tiers) |
 | Assets | 9 | player idle/walk/diagonal/heavy animations, walk frame count, eight tile atlases, eight grass variants, attack animations for all four monster kinds |
 | Combat | 13 | sprite frames, spawn health, damage and hurt state, stamina cost, dodge state and i-frames, goblin health, lethal damage, kill registration, player death and `Game.deaths` |
 | Farming | 8 | tilling, planting and seed consumption, watering, harvest, plot clearing, harvest counter, persistence |
 | Economy | 2 | supply contract delivery consumes goods and pays coins |
 | Guild | 6 | five commissions posted, accept, single-active rule, kill tracking, turn-in, guild XP, active id cleared |
-| Save | 9 | write, coin/inventory/flag/death/equipment/position restoration, deletion |
+| Save | 11 | write, coin/inventory/flag/death/equipment/position restoration, attribute and skill-point round-trip, deletion |
 | Patch | 32 | fresh-install volume defaults (35% music, 50% effects), preservation of existing audio preferences, settings round-trip, applied music dB, save round-trip on a temporary path, backup rotation, corrupt-main fallback, corrupt-without-backup rejection, incomplete payload rejection, newer-schema rejection, cleanup of main and backup |
 | Expansion | 37 | rank F start and E at 150 XP, equipment bonuses, irrigation purchase and no double-buy, gathering commission flow, tool animations, receptionist sprite, prologue scene, goblin loot, fantasy prop metadata |
+| Phase 4 | 67 | five attributes start at 3 and reject unearned points, levelling grants points, spending raises attack/stamina/health, crit chance bounds, all six weapon styles complete and distinct (combo, reach, ranged), weapon/armour overlay and arrow art on disk, block animation and shoot animation, block damage reduction and stamina cost, parry negation inside the window, guard break at zero stamina, dagger vs axe stamina cost, bow spawns an arrow with damage, monster telegraph node, alert and retreat states, stagger-vulnerable damage, boss phases 1→2→3 and monotonic phases, corrupt-primary save fallback, invalid-payload fallback that preserves the good backup, negative-stack rejection, pre-Phase-4 save compatibility |
 | World | 25 | 14 plots, player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, receptionist spawn, ambient layer, shop/notice/craft/inventory/guild panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
 
 Total: 206.
@@ -150,6 +152,15 @@ No new visual changes were made in this patch, so no new frames were required.
 
 The following were **not** executed and are not claimed as working:
 
+- A full input-driven Phase 4 playthrough: parries, combos, bow shots, enemy pursuit around props,
+  the Gorehorn introduction/defeat beats and phase transitions were exercised through code paths
+  and captured in stills, not played start to finish by hand.
+- Combat balance was tuned by inspection and simple damage/stamina arithmetic, not by playtesting
+  against a spread of player skill; the boss is intended to be fair but has not been beaten in a
+  live session.
+- Footstep audio per surface, hit-stop feel, controller play and the new camera look-ahead were not
+  listened to or measured on hardware.
+
 - Manual walking/clicking through the full prologue, intro chain, raid, boss fight,
   game-over/respawn, or the pause-to-menu save flow (movement, registration and the panels are
   covered programmatically).
@@ -167,4 +178,8 @@ godot --headless --path . --import
 godot --headless --path . res://tests/test_runner.tscn
 godot --headless --path . res://src/main.tscn --quit-after 180
 godot --path . res://src/world/world.tscn -- --shot
+godot --path . res://src/world/world.tscn -- --shot --gear     # Phase 4 captures
+godot --path . res://src/world/world.tscn -- --shot --combat
+godot --path . res://src/world/world.tscn -- --shot --boss
+godot --path . res://src/world/world.tscn -- --shot --stats
 ```

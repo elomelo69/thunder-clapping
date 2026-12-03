@@ -60,6 +60,8 @@ func _run() -> void:
 	_test_patch()
 	_stage = "expansion"
 	_test_expansion()
+	_stage = "phase4"
+	await _test_phase4()
 	_stage = "world"
 	await _test_world()
 
@@ -424,6 +426,8 @@ func _test_save() -> void:
 	Game.deaths = 7
 	Game.add_item("sword", 1)
 	Game.equip_item("sword")
+	Game.attributes["strength"] = 5
+	Game.skill_points = 2
 	Game.flags["test_flag"] = true
 	check(SaveManager.save_game(Vector2(100, 200)), "save file writes")
 	Game.coins = 0
@@ -434,10 +438,217 @@ func _test_save() -> void:
 	check(Game.deaths == 7, "death count restored from save")
 	check(String(Game.equipment.get("weapon", "")) == "sword", "equipment restored from save")
 	check(Game.item_count("potion") == 2, "inventory restored from save")
+	check(Game.attribute("strength") == 5, "attributes restored from save")
+	check(Game.skill_points == 2, "skill points restored from save")
 	check(bool(Game.flags.get("test_flag", false)), "flags restored from save")
 	check(SaveManager.loaded_position == Vector2(100, 200), "player position restored")
 	SaveManager.delete_save()
 	check(not SaveManager.has_save(), "save can be deleted")
+
+
+func _test_phase4() -> void:
+	Game.start_new_run()
+	check(Game.ATTRIBUTES.size() == 5, "five attributes are defined")
+	for key: String in Game.ATTRIBUTES:
+		check(Game.attribute(key) == 3, "%s starts at 3" % key)
+	check(not Game.spend_skill_point("strength"), "cannot spend a point that was never earned")
+
+	Game.add_xp(500)
+	check(Game.skill_points > 0, "levelling grants skill points")
+	var points_before := Game.skill_points
+	var str_before := Game.attribute("strength")
+	check(Game.spend_skill_point("strength"), "a earned point can be spent")
+	check(Game.attribute("strength") == str_before + 1, "strength increased")
+	check(Game.skill_points == points_before - 1, "spending a point consumes it")
+	check(not Game.spend_skill_point("luck"), "unknown attributes are rejected")
+
+	var stamina_cap := Game.stamina_max()
+	Game.skill_points = 1
+	Game.spend_skill_point("endurance")
+	check(Game.stamina_max() > stamina_cap, "endurance raises the stamina cap")
+	var hp_before := Game.player_max_health
+	Game.skill_points = 1
+	Game.spend_skill_point("vitality")
+	check(Game.player_max_health > hp_before, "vitality raises max health")
+	check(Game.crit_chance() >= 0.0 and Game.crit_chance() <= 0.6, "crit chance stays bounded")
+
+	for style_id: String in ["fist", "sword", "dagger", "axe", "spear", "bow"]:
+		var style := ItemDB.style_for(style_id)
+		check(style.has("damage") and style.has("reach") and style.has("combo"),
+			"%s style is complete" % style_id)
+	check(int(ItemDB.style_for("dagger")["combo"]) > int(ItemDB.style_for("axe")["combo"]),
+		"the dagger combos longer than the axe")
+	check(float(ItemDB.style_for("spear")["reach"]) > float(ItemDB.style_for("sword")["reach"]),
+		"the spear outranges the sword")
+	check(bool(ItemDB.style_for("bow")["ranged"]), "the bow style is ranged")
+	check(ItemDB.style_for("unknown").get("name") == "Fists", "unknown styles fall back to fists")
+
+	# Equipment overlays are what makes progression visible in-world.
+	for weapon_id: String in ["sword", "dagger", "war_axe", "spear", "bow"]:
+		check(ResourceLoader.exists("res://assets/art/weapons/%s.png" % weapon_id),
+			"weapon overlay exists for %s" % weapon_id)
+	for armor_id: String in ["leather_vest", "iron_vest"]:
+		check(ResourceLoader.exists("res://assets/art/armor/%s.png" % armor_id),
+			"armour overlay exists for %s" % armor_id)
+	check(ResourceLoader.exists("res://assets/art/fx/arrow.png"), "arrow projectile art exists")
+
+	var frames := SpriteLibrary.build("player")
+	check(frames.has_animation("block_s"), "player can animate guarding")
+	check(frames.has_animation("shoot_w"), "player can animate shooting")
+
+	var scene := Node2D.new()
+	add_child(scene)
+	var player: Player = (preload("res://src/actors/player.tscn") as PackedScene).instantiate()
+	scene.add_child(player)
+	await get_tree().physics_frame
+
+	var parry_count := [0]
+	player.parried.connect(func() -> void: parry_count[0] += 1)
+	player.facing = Vector2.RIGHT
+	player.state = Player.State.BLOCK
+	player.block_time = 0.8
+	player.stamina = Game.stamina_max()
+	var hp := player.health
+	player.receive_hit(20.0, player.global_position + Vector2(20, 0), 60.0, false)
+	check(player.health == hp - 5.0, "blocking reduces damage to a quarter")
+	check(player.stamina < Game.stamina_max(), "blocking spends stamina")
+	check(parry_count[0] == 0, "a late block is not a parry")
+
+	player.invulnerable = 0.0
+	player.health = hp
+	player.state = Player.State.BLOCK
+	player.block_time = 0.05
+	player.stamina = Game.stamina_max()
+	player.receive_hit(25.0, player.global_position + Vector2(20, 0), 60.0, false)
+	check(parry_count[0] == 1, "a fresh block within the window parries")
+	check(player.health == hp, "a parry negates all damage")
+
+	player.invulnerable = 0.0
+	player.state = Player.State.BLOCK
+	player.block_time = 0.5
+	player.stamina = 2.0
+	player.receive_hit(30.0, player.global_position + Vector2(20, 0), 60.0, false)
+	check(player.state == Player.State.HURT, "running out of stamina breaks the guard")
+
+	# Weapon style changes both the stamina bill and the range of the swing.
+	player.state = Player.State.IDLE
+	player.invulnerable = 0.0
+	Game.add_item("dagger", 1)
+	Game.equip_item("dagger")
+	player.stamina = Game.stamina_max()
+	var st := player.stamina
+	player._start_attack("light")
+	var dagger_cost := st - player.stamina
+	player._enable_hitbox(false)
+	player.state = Player.State.IDLE
+	Game.add_item("war_axe", 1)
+	Game.equip_item("war_axe")
+	player.stamina = Game.stamina_max()
+	st = player.stamina
+	player._start_attack("heavy")
+	var axe_cost := st - player.stamina
+	player._enable_hitbox(false)
+	player.state = Player.State.IDLE
+	check(dagger_cost > 0.0, "the dagger spends stamina")
+	check(axe_cost > dagger_cost, "the war axe costs more stamina than the dagger")
+
+	# Ranged attacks spawn a real projectile rather than a melee hitbox.
+	Game.add_item("bow", 1)
+	Game.equip_item("bow")
+	player._fire_arrow()
+	var arrows := 0
+	for child in scene.get_children():
+		if child is ArrowProjectile:
+			arrows += 1
+			check(child.damage > 0.0, "arrows carry damage")
+			child.queue_free()
+	check(arrows == 1, "the bow spawns an arrow")
+
+	var enemy: Enemy = (preload("res://src/actors/enemy.tscn") as PackedScene).instantiate()
+	enemy.configure("goblin")
+	enemy.position = Vector2(64, 8)
+	scene.add_child(enemy)
+	await get_tree().physics_frame
+	check(enemy._telegraph != null, "monsters have a readable attack telegraph")
+	enemy._begin_alert()
+	check(enemy.state == Enemy.State.ALERT, "detection enters an alert state")
+	enemy.stagger(0.5)
+	check(enemy.state == Enemy.State.HURT, "parries can stagger a monster")
+	var enemy_hp := enemy.health
+	enemy.receive_hit(10.0, Vector2.ZERO, 20.0, false)
+	check(is_equal_approx(enemy.health, enemy_hp - 15.0), "staggered monsters take extra damage")
+	enemy._begin_retreat()
+	check(enemy.state == Enemy.State.RETREAT, "wounded monsters retreat")
+
+	var boss: Enemy = (preload("res://src/actors/enemy.tscn") as PackedScene).instantiate()
+	boss.configure("boss")
+	scene.add_child(boss)
+	await get_tree().physics_frame
+	check(boss.phase == 1, "the boss starts in phase one")
+	boss.health = boss.max_health * 0.5
+	boss._update_boss_phase()
+	check(boss.phase == 2, "the boss escalates to phase two")
+	boss.health = boss.max_health * 0.2
+	boss._update_boss_phase()
+	check(boss.phase == 3, "the boss escalates to phase three")
+	boss.health = boss.max_health
+	boss._update_boss_phase()
+	check(boss.phase == 3, "boss phases never regress")
+
+	await get_tree().process_frame
+	scene.queue_free()
+	await get_tree().process_frame
+
+	# ---------------------------------------------------- save / transaction QA
+	var path := "user://test_phase4_backup.json"
+	SaveManager.delete_save(path)
+	Game.start_new_run()
+	Game.add_item("wood", 4)
+	Game.coins = 77
+	check(SaveManager.save_game(Vector2(11, 22), path), "phase 4 save writes")
+	Game.coins = 10
+	Game.inventory.clear()
+	check(SaveManager.save_game(Vector2(33, 44), path), "second save rotates a backup")
+	check(FileAccess.file_exists(path + ".bak"), "a backup generation exists")
+	_write_text(path, "this is not json")
+	check(SaveManager.load_game(path), "a corrupt primary save falls back to the backup")
+	check(Game.coins == 77, "the backup restores the previous transaction")
+	check(SaveManager.loaded_position == Vector2(11, 22), "backup restores its own position")
+
+	Game.coins = 10
+	check(SaveManager.save_game(Vector2(33, 44), path), "save rewrites after recovery")
+	_write_text(path, '{"version": 2, "coins": "lots"}')
+	check(SaveManager.load_game(path), "an invalid primary payload falls back to the backup")
+	check(Game.coins == 77, "the fallback still contains valid coins")
+
+	SaveManager.delete_save(path)
+	Game.coins = 5
+	SaveManager.save_game(Vector2(1, 1), path)
+	var negative := Game.get_save_data()
+	negative["inventory"] = {"wood": -3}
+	negative["version"] = 2
+	_write_text(path, JSON.stringify(negative))
+	check(not SaveManager.load_game(path), "negative inventory stacks are rejected")
+
+	SaveManager.delete_save(path)
+	SaveManager.save_game(Vector2(1, 1), path)
+	var old_style := Game.get_save_data()
+	old_style.erase("attributes")
+	old_style.erase("skill_points")
+	old_style["version"] = 2
+	_write_text(path, JSON.stringify(old_style))
+	check(SaveManager.load_game(path), "pre-Phase-4 saves still load")
+	check(Game.attribute("strength") == 3, "missing attributes default to the starting value")
+	check(Game.skill_points == 0, "missing skill points default to zero")
+	SaveManager.delete_save(path)
+	Game.start_new_run()
+
+
+func _write_text(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
 
 
 func _test_world() -> void:

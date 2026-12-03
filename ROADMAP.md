@@ -95,6 +95,29 @@ adventure direction only.
       conflict; both covered by regression checks.
 - [x] 206 automated checks passing, before/after screenshots in `docs/screenshots/`, reports updated.
 
+## Phase 4 — character, animation and combat overhaul (done)
+
+- [x] Five attributes (strength, agility, vitality, endurance, intelligence) with one skill point
+      per level, spent from the satchel panel; health, stamina, speed, crit and XP scale from them.
+- [x] Ashraful animation pass: block and shoot clips, eight-directional movement with acceleration,
+      speed-matched walk/run playback, dodge, hurt and death timing, and camera look-ahead.
+- [x] Visible equipment progression: held-weapon overlays for sword, dagger, war axe, spear and bow,
+      plus leather and iron shoulder layers, with new crafting recipes and shop prices.
+- [x] Five weapon styles with distinct reach, speed, stamina cost, combo length, knockback and crit;
+      the bow fires real arrow projectiles.
+- [x] Blocking, a 0.2 s parry window, guard breaks and stamina management; stamina gates attacks,
+      dodges and guarding, and regenerates after a delay.
+- [x] Critical hits, weak-point damage on staggered monsters, hit-stop and camera shake.
+- [x] Monster AI: alert delay, patrol, chase, pursuit steering with sidestep recovery, telegraphed
+      wind-ups, retreat-and-recover at low health, and readable ground warning markers.
+- [x] Gorehorn: three health-gated phases, slam/charge/quake attacks with open windows afterwards,
+      camera-lean introduction and a held defeat beat.
+- [x] Save hardening: validation now rejects negative stacks and non-finite values, falls back to
+      the backup when the primary is invalid (not only unreadable), and never rotates a corrupt
+      primary over a good backup.
+- [x] 300 automated checks passing (67 new Phase 4 checks), four new gameplay captures in
+      `docs/screenshots/`, all reports updated.
+
 ## Next — deepening the life sim
 
 1. **NPC schedules and affinity.** Give each villager a simple daily route (home → well → market →
@@ -109,14 +132,14 @@ adventure direction only.
 
 ## Next — combat and dungeons
 
-5. **Enemy variety and behaviour.** Ranged goblin archers, slime splits, ogre charge with a wall
-   stun; add a small patrol/leash state so monsters do not chase across the whole map.
+5. **Enemy variety.** Ranged goblin archers, slime splits, and an ogre wall-stun variant that builds
+   on the existing alert/pursuit/retreat state machine.
 6. **Dungeon region.** A cave entrance in the eastern wood with two rooms, a locked door keyed to
    guild rank Iron, and a mini-boss.
-7. **Equipment slots.** Separate weapon/armour slots with stats, replacing the current "sword in
-   inventory adds damage" rule; blacksmith upgrade tiers for the axe and sword.
-8. **Boss phases.** Gorehorn enrages below 40% health, summons two goblins and adds a charging
-   attack with a longer telegraph.
+7. **Blacksmith tiers.** Upgrade paths for the existing five weapon styles and two armour tiers,
+   with named upgrade levels and stat previews in the satchel.
+8. **Boss summons.** A late Gorehorn phase that calls two goblins, using the existing rail-free
+   phase hooks and the raid spawner.
 
 ## Next — presentation and platform
 

@@ -37,6 +37,7 @@ The game boots to the title menu. **New Game** starts the intro; a save file ena
 | Light attack | `J` |
 | Heavy attack | `K` |
 | Dodge (i-frames) | `Space` |
+| Block / parry | `L` (hold; tap just before a hit to parry) |
 | Interact / talk / use | `E` |
 | Inventory | `I` or `Tab` |
 | Pause menu | `Esc` |
@@ -118,17 +119,27 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-206 automated checks cover autoload registration, game state, content data, generated assets,
-combat (including player death), farming, economy, F–S guild commissions (hunts and deliveries),
-commissions surviving midnight, equipment, irrigation, save reliability (backup and corrupt-file
-handling), settings defaults and persistence, movement, guild registration, panel and dialogue
-movement locks, panel construction and full world assembly. The runner exits 0 on success, 1 on
+300 automated checks cover autoload registration, game state, content data, generated assets and
+per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
+stamina costs and arrow projectiles), attributes and skill points, monster alert/retreat states and
+boss phase escalation, farming, economy, F–S guild commissions (hunts and deliveries), commissions
+surviving midnight, equipment, irrigation, save reliability (backup rotation, corrupt or invalid
+primary fallback, transaction validation, pre-Phase-4 saves), settings defaults and persistence,
+movement, guild registration, panel and dialogue movement locks, panel construction and full world
+assembly. The runner exits 0 on success, 1 on
 failure. See `TEST_REPORT.md` for the latest results and what is not covered.
 
 ## Screenshots
 
 Before/after gameplay frames from the Phase 3 graphics pass are in `docs/screenshots/`:
 `before_*.png` were captured before the overhaul, `after_*.png` with it.
+
+Phase 4 captures (also in `docs/screenshots/`):
+
+- `phase4_equipment.png` — Ashraful close up with the iron sword and leather shoulder layer.
+- `phase4_combat.png` — a telegraphed goblin engagement with hit spark, damage number and loot.
+- `phase4_boss_phase3.png` — Gorehorn in phase 3 with the quake telegraph and the boss bar.
+- `phase4_attributes.png` — the satchel's attribute and skill-point panel.
 
 ## Documentation
 
