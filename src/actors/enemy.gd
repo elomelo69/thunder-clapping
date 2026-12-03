@@ -6,7 +6,12 @@ extends CharacterBody2D
 signal died(enemy: Enemy)
 signal health_changed(current: float, maximum: float)
 
-enum State { IDLE, PATROL, CHASE, WINDUP, ATTACK, RECOVER, HURT, DEAD }
+enum State { IDLE, PATROL, ALERT, CHASE, WINDUP, ATTACK, RECOVER, HURT, RETREAT, DEAD }
+
+## Boss phases: each threshold changes speed, attack choice and recovery so the
+## fight escalates without ever becoming unreadable.
+const BOSS_PHASE_2 := 0.66
+const BOSS_PHASE_3 := 0.33
 
 const TYPES := {
 	"goblin": {"sheet": "goblin", "hp": 40.0, "speed": 68.0, "damage": 8.0,
@@ -60,6 +65,18 @@ var _patrol_wait := 0.0
 var _flash := 0.0
 var _knockback_scale := 1.0
 var _healthbar_time := 0.0
+var _alert_delay := 0.26
+var _retreat_time := 0.0
+var _detour_time := 0.0
+var _detour_dir := Vector2.ZERO
+var _stuck_time := 0.0
+var _last_pos := Vector2.ZERO
+var _attack_variant := "basic"
+var _charge_time := 0.0
+var _vulnerable := 0.0
+var _regen_timer := 0.0
+var phase := 1
+var _telegraph: Sprite2D = null
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var hurtbox: Hurtbox = $Hurtbox
@@ -95,6 +112,19 @@ func _ready() -> void:
 	sprite.sprite_frames = SpriteLibrary.build(String(t["sheet"]))
 	sprite.offset = SpriteLibrary.sprite_offset(String(t["sheet"]))
 	attack_shape.shape = attack_shape.shape.duplicate()
+	if kind == "boss":
+		_knockback_scale = 0.18
+		phase = 1
+	_telegraph = Sprite2D.new()
+	var tpath := "res://assets/art/fx/light.png"
+	if ResourceLoader.exists(tpath):
+		_telegraph.texture = load(tpath)
+	_telegraph.modulate = Color(1.0, 0.3, 0.24, 0.6)
+	_telegraph.position = Vector2(0, -6)
+	_telegraph.scale = Vector2(1.7, 0.85)
+	_telegraph.visible = false
+	_telegraph.z_index = 5
+	add_child(_telegraph)
 	spawn_point = global_position
 	patrol_target = spawn_point
 	player = get_tree().get_first_node_in_group("player") as Player
@@ -108,7 +138,17 @@ func _physics_process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	_flash = maxf(0.0, _flash - delta)
 	_healthbar_time = maxf(0.0, _healthbar_time - delta)
+	_vulnerable = maxf(0.0, _vulnerable - delta)
+	_detour_time = maxf(0.0, _detour_time - delta)
 	health_bar.visible = _healthbar_time > 0.0
+	_telegraph.visible = state == State.WINDUP
+	if _telegraph.visible:
+		var pulse := 0.75 + sin(_state_time * 22.0) * 0.25
+		_telegraph.modulate.a = 0.32 + 0.35 * pulse
+		if kind == "boss" and _attack_variant == "quake":
+			_telegraph.scale = Vector2(3.0, 3.0) * pulse
+		else:
+			_telegraph.scale = Vector2(1.7, 0.85) * (0.9 + 0.2 * pulse)
 	if dead:
 		move_and_slide()
 		return
@@ -117,6 +157,8 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.IDLE, State.PATROL:
 			_handle_idle(delta)
+		State.ALERT:
+			_handle_alert(delta)
 		State.CHASE:
 			_handle_chase(delta)
 		State.WINDUP:
@@ -127,6 +169,9 @@ func _physics_process(delta: float) -> void:
 			_handle_recover(delta)
 		State.HURT:
 			_handle_hurt(delta)
+		State.RETREAT:
+			_handle_retreat(delta)
+	_check_stuck(delta)
 	_apply_flash()
 	move_and_slide()
 	_update_animation()
@@ -135,8 +180,7 @@ func _physics_process(delta: float) -> void:
 func _handle_idle(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 700.0 * delta)
 	if player != null and _player_alive() and global_position.distance_to(player.global_position) < detect_range:
-		state = State.CHASE
-		Audio.play_sfx("alert", 0.12, 0.35)
+		_begin_alert()
 		return
 	_patrol_wait -= delta
 	if _patrol_wait <= 0.0:
@@ -149,13 +193,37 @@ func _handle_idle(delta: float) -> void:
 		state = State.IDLE
 
 
+func _begin_alert() -> void:
+	state = State.ALERT
+	_state_time = 0.0
+	velocity = Vector2.ZERO
+	Audio.play_sfx("alert", 0.12, 0.35)
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 30), "!", UITheme.RED)
+
+
+func _handle_alert(delta: float) -> void:
+	velocity = velocity.move_toward(Vector2.ZERO, 1200.0 * delta)
+	if player != null and is_instance_valid(player):
+		facing = (player.global_position - global_position).normalized()
+	if _state_time >= _alert_delay:
+		state = State.CHASE
+		_state_time = 0.0
+
+
 func _handle_chase(delta: float) -> void:
 	if player == null or not _player_alive():
 		state = State.IDLE
 		return
+	if kind == "boss":
+		_update_boss_phase()
 	var dist := global_position.distance_to(player.global_position)
 	if dist > detect_range * 1.9:
 		state = State.IDLE
+		return
+	# Wounded monsters break off instead of fighting to the death.
+	if kind != "boss" and health < max_health * 0.3 and _retreat_time <= 0.0 \
+			and randf() < delta * 0.9:
+		_begin_retreat()
 		return
 	facing = (player.global_position - global_position).normalized()
 	if dist <= attack_range and _cooldown <= 0.0:
@@ -172,6 +240,8 @@ func _move_towards(target: Vector2, move_speed: float, delta: float) -> void:
 	if dir.length() < 1.0:
 		return
 	dir = dir.normalized()
+	if _detour_time > 0.0 and _detour_dir != Vector2.ZERO:
+		dir = _detour_dir
 	dir = _avoid_obstacles(dir) + _separation()
 	if dir.length() > 1.0:
 		dir = dir.normalized()
@@ -184,16 +254,116 @@ func _avoid_obstacles(dir: Vector2) -> Vector2:
 	var space := get_world_2d().direct_space_state
 	var from := global_position + Vector2(0, -8)
 	for angle in [0.0, 0.55, -0.55]:
-		var probe := dir.rotated(angle) * 22.0
+		var probe := dir.rotated(angle) * 24.0
 		var q := PhysicsRayQueryParameters2D.create(from, from + probe, 1)
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
 			return dir
+	# Both shoulders are blocked: pick the clearer side and commit to a short
+	# sidestep so monsters slide around trees and stall fences instead of grinding.
 	var left := dir.rotated(1.1)
-	var q2 := PhysicsRayQueryParameters2D.create(from, from + left * 26.0, 1)
-	if get_world_2d().direct_space_state.intersect_ray(q2).is_empty():
+	var q2 := PhysicsRayQueryParameters2D.create(from, from + left * 30.0, 1)
+	if space.intersect_ray(q2).is_empty():
+		_detour_dir = left
+		_detour_time = maxf(_detour_time, 0.3)
 		return left
+	var right := dir.rotated(-1.1)
+	var q3 := PhysicsRayQueryParameters2D.create(from, from + right * 30.0, 1)
+	if space.intersect_ray(q3).is_empty():
+		_detour_dir = right
+		_detour_time = maxf(_detour_time, 0.3)
+		return right
 	return dir.rotated(-1.1)
+
+
+func _check_stuck(delta: float) -> void:
+	if state != State.CHASE:
+		_stuck_time = 0.0
+		_last_pos = global_position
+		return
+	var moved := global_position.distance_to(_last_pos)
+	if moved < 1.2 and velocity.length() > 4.0:
+		_stuck_time += delta
+	else:
+		_stuck_time = 0.0
+	_last_pos = global_position
+	if _stuck_time > 0.55:
+		_stuck_time = 0.0
+		var away := (global_position - player.global_position).normalized() if player else Vector2.DOWN
+		_detour_dir = away.rotated(PI * (0.5 if randf() < 0.5 else -0.5))
+		_detour_time = 0.5
+
+
+func _begin_retreat() -> void:
+	state = State.RETREAT
+	_state_time = 0.0
+	_retreat_time = 0.0
+	_regen_timer = 0.0
+	velocity = Vector2.ZERO
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 30), "!?", UITheme.MUTED)
+
+
+func _handle_retreat(delta: float) -> void:
+	_retreat_time += delta
+	if player == null or not is_instance_valid(player):
+		state = State.IDLE
+		return
+	var away := (global_position - player.global_position).normalized()
+	_move_towards(global_position + away * 60.0, speed * 1.15, delta)
+	# Catching its breath: slowly recovers a little health while it backs off.
+	_regen_timer += delta
+	if _regen_timer >= 0.5 and health < max_health:
+		_regen_timer = 0.0
+		health = minf(max_health, health + 1.5)
+		health_changed.emit(health, max_health)
+	if _retreat_time > 1.8 or health > max_health * 0.45:
+		state = State.CHASE
+		_state_time = 0.0
+
+
+func _update_boss_phase() -> void:
+	var ratio := health / maxf(1.0, max_health)
+	var wanted := 1
+	if ratio <= BOSS_PHASE_3:
+		wanted = 3
+	elif ratio <= BOSS_PHASE_2:
+		wanted = 2
+	if wanted > phase:
+		# Phases only ever escalate; healing or an odd reset cannot walk the
+		# fight backwards into an easier pattern set.
+		phase = wanted
+		_enter_boss_phase()
+
+
+func _enter_boss_phase() -> void:
+	state = State.RECOVER
+	_state_time = 0.0
+	velocity = Vector2.ZERO
+	_telegraph.visible = false
+	Audio.play_sfx("boss_roar", 0.08, 1.0)
+	CombatFX.effect(get_parent(), global_position - Vector2(0, 20), "dust")
+	CombatFX.effect(get_parent(), global_position - Vector2(0, 20), "slash")
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 44),
+		"PHASE %d" % phase, UITheme.GOLD)
+	var cam := get_tree().get_first_node_in_group("shake_camera") as ShakeCamera
+	if cam:
+		cam.shake(9.0, 0.5)
+	_vulnerable = 0.9
+
+
+func stagger(duration: float = 0.6) -> void:
+	if dead:
+		return
+	state = State.HURT
+	_state_time = 0.0
+	vulnerable_time(duration + 0.3)
+	velocity = -facing * 70.0
+	_flash = 0.2
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 34), "STAGGER", UITheme.GOLD)
+
+
+func vulnerable_time(seconds: float) -> void:
+	_vulnerable = maxf(_vulnerable, seconds)
 
 
 func _separation() -> Vector2:
@@ -215,16 +385,51 @@ func _begin_attack() -> void:
 	state = State.WINDUP
 	_state_time = 0.0
 	velocity = Vector2.ZERO
-	_special_next = kind == "boss" and _attacks_done >= 2 and health < max_health * 0.7
+	_attack_variant = "basic"
+	if kind == "boss":
+		_attack_variant = _pick_boss_attack()
+	_special_next = _attack_variant != "basic"
 	_play("idle")
 	_flash = windup_time
 	if _special_next:
 		Audio.play_sfx("alert", 0.1, 0.4)
 
 
+func _pick_boss_attack() -> String:
+	var roll := randf()
+	match phase:
+		1:
+			return "slam" if roll < 0.28 else "basic"
+		2:
+			if roll < 0.3:
+				return "charge"
+			if roll < 0.55:
+				return "slam"
+			return "basic"
+		_:
+			if roll < 0.33:
+				return "quake"
+			if roll < 0.58:
+				return "charge"
+			if roll < 0.8:
+				return "slam"
+			return "basic"
+
+
 func _handle_windup(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 1200.0 * delta)
-	var w := windup_time * (1.5 if _special_next else 1.0)
+	if player != null and is_instance_valid(player) and _attack_variant != "quake":
+		var desired := (player.global_position - global_position).normalized()
+		facing = facing.lerp(desired, clampf(delta * 4.0, 0.0, 1.0)).normalized()
+	var mult := 1.0
+	match _attack_variant:
+		"slam":
+			mult = 1.45
+		"charge":
+			mult = 1.2
+		"quake":
+			mult = 1.7
+	var w := windup_time * mult
 	if _state_time >= w:
 		state = State.ATTACK
 		_state_time = 0.0
@@ -232,10 +437,16 @@ func _handle_windup(delta: float) -> void:
 		_hit_targets.clear()
 		_play("special" if _special_next else "attack")
 		Audio.play_sfx("boss_swing" if is_heavy else "whiff", 0.1, 0.8)
-		if _special_next:
-			_special_next = false
-			_attacks_done = 0
-			_slam()
+		match _attack_variant:
+			"slam":
+				_slam()
+			"charge":
+				_begin_charge()
+			"quake":
+				_begin_quake()
+			_:
+				pass
+		_special_next = false
 
 
 func _slam() -> void:
@@ -250,7 +461,52 @@ func _slam() -> void:
 			player.receive_hit(damage * 0.8, global_position, knockback_force, true)
 
 
-func _handle_attack(_delta: float) -> void:
+func _begin_charge() -> void:
+	velocity = facing * 430.0
+	_charge_time = 0.42
+	CombatFX.effect(get_parent(), global_position - Vector2(0, 6), "dust")
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 40), "CHARGE", UITheme.RED)
+
+
+func _begin_quake() -> void:
+	velocity = Vector2.ZERO
+	CombatFX.effect(get_parent(), global_position - Vector2(0, 8), "dust")
+	var cam := get_tree().get_first_node_in_group("shake_camera") as ShakeCamera
+	if cam:
+		cam.shake(11.0, 0.55)
+	if player != null and is_instance_valid(player):
+		var d := player.global_position.distance_to(global_position)
+		if d < 118.0:
+			player.receive_hit(damage * 0.9, global_position, knockback_force * 0.8, true, self)
+	for i in 10:
+		var ang := TAU * i / 10.0
+		CombatFX.effect(get_parent(), global_position + Vector2(cos(ang), sin(ang)) * 46.0
+			- Vector2(0, 8), "dust")
+
+
+func _handle_attack(delta: float) -> void:
+	if _attack_variant == "charge":
+		_charge_time -= delta
+		_enable_hitbox(true)
+		_collect_hits()
+		if _charge_time <= 0.0:
+			_enable_hitbox(false)
+			state = State.RECOVER
+			_state_time = 0.0
+			_cooldown = attack_cooldown * 1.2
+			velocity = Vector2.ZERO
+			_vulnerable = 1.0
+			CombatFX.popup(get_parent(), global_position - Vector2(0, 42), "OPEN", UITheme.GOLD)
+		return
+	if _attack_variant == "quake":
+		velocity = Vector2.ZERO
+		if _state_time >= 0.3:
+			state = State.RECOVER
+			_state_time = 0.0
+			_cooldown = attack_cooldown * 1.3
+			_vulnerable = 1.4
+			CombatFX.popup(get_parent(), global_position - Vector2(0, 42), "OPEN", UITheme.GOLD)
+		return
 	var active := _state_time < 0.16
 	_enable_hitbox(active)
 	if active:
@@ -260,20 +516,31 @@ func _handle_attack(_delta: float) -> void:
 		state = State.RECOVER
 		_state_time = 0.0
 		_cooldown = attack_cooldown * (0.65 if kind == "boss" else 1.0)
+		if _attack_variant == "slam":
+			_vulnerable = 1.0
 	if _state_time > 0.05:
 		velocity = facing * 40.0 if not is_heavy else velocity
 
 
 func _handle_recover(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 900.0 * delta)
-	if _state_time >= 0.28:
+	var limit := 0.28
+	if _attack_variant != "basic":
+		limit = 0.95
+	if kind == "boss" and _vulnerable > 0.0:
+		limit = 1.2
+	# Resting phases do not chain attacks; the opening is the reward.
+	if _state_time >= limit:
 		state = State.CHASE
 		_state_time = 0.0
 
 
 func _handle_hurt(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 700.0 * delta)
-	if _state_time >= 0.24:
+	var limit := 0.24
+	if kind == "boss":
+		limit = 0.12
+	if _state_time >= limit:
 		state = State.CHASE
 		_state_time = 0.0
 
@@ -304,9 +571,13 @@ func _collect_hits() -> void:
 		target.call("receive_hit", damage, global_position, knockback_force, is_heavy)
 
 
-func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = false) -> void:
+func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = false,
+		_attacker: Node = null) -> void:
 	if dead:
 		return
+	if _vulnerable > 0.0:
+		amount *= 1.5
+		CombatFX.popup(get_parent(), global_position - Vector2(0, 46), "WEAK", UITheme.GOLD)
 	health -= amount
 	health_changed.emit(health, max_health)
 	_healthbar_time = 2.2
@@ -350,8 +621,15 @@ func _die() -> void:
 				global_position + Vector2(10, -52), "+" + ItemDB.display_name(item_id),
 				UITheme.GREEN)
 	died.emit(self)
+	if kind == "boss":
+		CombatFX.popup(get_parent(), global_position - Vector2(0, 56),
+			"GOREHORN FALLS", UITheme.GOLD)
+		var cam := get_tree().get_first_node_in_group("shake_camera") as ShakeCamera
+		if cam:
+			cam.shake(14.0, 1.2)
+		CombatFX.hitstop(0.22, 0.02)
 	var tw := create_tween()
-	tw.tween_interval(1.4)
+	tw.tween_interval(1.4 if kind != "boss" else 2.6)
 	tw.tween_property(sprite, "modulate:a", 0.0, 0.7)
 	tw.tween_callback(queue_free)
 
@@ -366,6 +644,8 @@ func _disable_hurtbox() -> void:
 func _apply_flash() -> void:
 	if _flash > 0.0:
 		sprite.modulate = Color(1.7, 1.55, 1.5)
+	elif _vulnerable > 0.0:
+		sprite.modulate = Color(1.15, 1.05, 0.85)
 	else:
 		sprite.modulate = Color.WHITE
 
@@ -382,7 +662,9 @@ func _update_animation() -> void:
 	match state:
 		State.IDLE:
 			_play("idle")
-		State.PATROL, State.CHASE, State.WINDUP:
+		State.ALERT:
+			_play("walk" if velocity.length() > 6.0 else "idle")
+		State.PATROL, State.CHASE, State.WINDUP, State.RETREAT:
 			if velocity.length() > 6.0:
 				_play("walk")
 			else:
