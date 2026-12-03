@@ -12,6 +12,10 @@ var group_counts := {}
 func _ready() -> void:
 	await get_tree().process_frame
 	await _run()
+	# Give the audio server a frame to release stopped playbacks before quitting;
+	# otherwise Godot reports them as leaked at process exit.
+	Audio.shutdown()
+	await get_tree().process_frame
 	print("")
 	print("=== THUNDER CLAPPING TESTS ===")
 	print("checks: %d   failures: %d" % [checks, failures.size()])
@@ -52,6 +56,8 @@ func _run() -> void:
 	_test_guild()
 	_stage = "save"
 	_test_save()
+	_stage = "patch"
+	_test_patch()
 	_stage = "expansion"
 	_test_expansion()
 	_stage = "world"
@@ -235,6 +241,94 @@ func _test_guild() -> void:
 	check(Game.active_commission_id == "", "active commission clears")
 
 
+func _test_patch() -> void:
+	# Defaults live as constants so a fresh install gets quieter audio while an
+	# existing settings.cfg keeps the values the player already chose.
+	var fresh_script := load("res://src/core/game.gd") as GDScript
+	var fresh: Node = fresh_script.new()
+	check(is_equal_approx(fresh.music_volume, 0.35), "new installs default music to 35%")
+	check(is_equal_approx(fresh.sfx_volume, 0.5), "new installs default effects to 50%")
+	fresh.free()
+
+	var cfg_path := "user://test_settings_patch.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cfg_path))
+	var saved_music := Game.music_volume
+	var saved_sfx := Game.sfx_volume
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", 0.9)
+	cfg.set_value("audio", "sfx", 0.7)
+	cfg.save(cfg_path)
+	Game.music_volume = 0.35
+	Game.sfx_volume = 0.5
+	Game.load_settings(cfg_path)
+	check(is_equal_approx(Game.music_volume, 0.9), "existing music preference is preserved")
+	check(is_equal_approx(Game.sfx_volume, 0.7), "existing effects preference is preserved")
+	Game.music_volume = 0.4
+	Game.sfx_volume = 0.6
+	Game.save_settings(cfg_path)
+	Game.music_volume = 0.0
+	Game.sfx_volume = 0.0
+	Game.load_settings(cfg_path)
+	check(is_equal_approx(Game.music_volume, 0.4), "music setting round-trips")
+	check(is_equal_approx(Game.sfx_volume, 0.6), "effects setting round-trips")
+	Game.music_volume = 0.35
+	Game.sfx_volume = 0.5
+	Audio.apply_volumes()
+	var music_player := Audio.get_node("Music") as AudioStreamPlayer
+	check(is_equal_approx(music_player.volume_db, linear_to_db(0.35)),
+		"music volume is applied to the player")
+	Game.music_volume = saved_music
+	Game.sfx_volume = saved_sfx
+	Audio.apply_volumes()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cfg_path))
+
+	# Save reliability: round-trip, corruption rejection and backup fallback.
+	var sp := "user://test_save_patch.json"
+	var sp2 := "user://test_save_patch_bad.json"
+	SaveManager.delete_save(sp)
+	SaveManager.delete_save(sp2)
+	Game.start_new_run()
+	Game.coins = 111
+	check(SaveManager.save_game(Vector2(64, 96), sp), "patch save writes")
+	Game.coins = 0
+	SaveManager.loaded_position = Vector2.ZERO
+	check(SaveManager.load_game(sp), "patch save loads")
+	check(Game.coins == 111, "patch save restores coins")
+	check(SaveManager.loaded_position == Vector2(64, 96), "patch save restores position")
+
+	Game.coins = 222
+	check(SaveManager.save_game(Vector2(32, 32), sp), "second save rotates a backup")
+	Game.coins = 333
+	check(SaveManager.save_game(Vector2(48, 48), sp), "third save rotates again")
+	var corrupt := FileAccess.open(sp, FileAccess.WRITE)
+	corrupt.store_string("{ this is not json")
+	corrupt.close()
+	Game.coins = 0
+	check(SaveManager.load_game(sp), "corrupt save falls back to the backup")
+	check(Game.coins == 222, "backup restores the previous good state")
+
+	Game.coins = 444
+	check(SaveManager.save_game(Vector2(12, 12), sp2), "second path writes")
+	var broken := FileAccess.open(sp2, FileAccess.WRITE)
+	broken.store_string("not json at all")
+	broken.close()
+	Game.coins = 55
+	check(not SaveManager.load_game(sp2), "corrupt save without backup is rejected")
+	check(Game.coins == 55, "rejected save leaves the run untouched")
+
+	var partial := FileAccess.open(sp2, FileAccess.WRITE)
+	partial.store_string('{"version": 2, "coins": 12}')
+	partial.close()
+	check(not SaveManager.load_game(sp2), "incomplete save payload is rejected")
+	var newer := FileAccess.open(sp2, FileAccess.WRITE)
+	newer.store_string('{"version": 99}')
+	newer.close()
+	check(not SaveManager.load_game(sp2), "newer save schema is rejected")
+	SaveManager.delete_save(sp)
+	SaveManager.delete_save(sp2)
+	check(not SaveManager.has_save(sp), "patch save cleanup removes main and backup")
+
+
 func _test_expansion() -> void:
 	Game.start_new_run()
 	check(Game.rank_name() == "F", "guild starts at rank F")
@@ -339,8 +433,41 @@ func _test_world() -> void:
 	await get_tree().process_frame
 	check(world.inventory.visible, "inventory panel opens")
 	world.inventory.close()
+	world.shop.open()
+	await get_tree().process_frame
+	check(world.shop.visible, "market panel opens")
+	world.shop.close()
+	world.notice.open()
+	await get_tree().process_frame
+	check(world.notice.visible, "notice board opens")
+	world.notice.close()
 	check(world.player.camera.limit_right == WorldBuilder.W * WorldBuilder.TILE,
 		"camera limits cover the map")
+
+	var start_x: float = world.player.global_position.x
+	world.player.controllable = true
+	Input.action_press("move_right")
+	for i in 18:
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	check(world.player.global_position.x > start_x + 4.0,
+		"player moves from movement input (%.1f px)" % (world.player.global_position.x - start_x))
+
+	# Registration runs through Lina's dialogue; advance it programmatically.
+	Game.flags["raid_done"] = true
+	Game.flags["guild_joined"] = false
+	world._receptionist()
+	for i in 12:
+		await get_tree().process_frame
+		if world.dialogue._active:
+			world.dialogue.advanced.emit()
+		if bool(Game.flags.get("guild_joined", false)):
+			break
+	check(bool(Game.flags.get("guild_joined", false)), "receptionist registers the player")
+	check(Game.rank_name() == "F", "registration starts at rank F")
+	check(world.guild.visible, "registration opens the guild board")
+	if world.guild.visible:
+		world.guild.close()
 
 	world._spawn_raid_wave()
 	check(world._raid_enemies.size() == 5, "raid wave spawns five raiders")

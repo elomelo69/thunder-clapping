@@ -20,8 +20,8 @@ static func build() -> Dictionary:
 		var source := TileSetAtlasSource.new()
 		source.texture = texture
 		source.texture_region_size = Vector2i(TILE, TILE)
-		var cols: int = int(texture.get_width() / TILE)
-		var rows: int = int(texture.get_height() / TILE)
+		var cols: int = floori(float(texture.get_width()) / float(TILE))
+		var rows: int = floori(float(texture.get_height()) / float(TILE))
 		for y in rows:
 			for x in cols:
 				if key == "water" and cols >= 2 and y == 0 and x > 0:

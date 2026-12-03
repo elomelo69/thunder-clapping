@@ -59,7 +59,7 @@ func _ready() -> void:
 		_settings.open())
 	vbox.add_child(settings)
 	var quit := UITheme.button("Quit", 140)
-	quit.pressed.connect(func() -> void: get_tree().quit())
+	quit.pressed.connect(func() -> void: Router.quit_game())
 	vbox.add_child(quit)
 
 	_status = UITheme.label("v0.8 - Ashmara  -  free & original assets", 8, UITheme.MUTED)

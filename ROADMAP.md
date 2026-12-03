@@ -47,8 +47,8 @@ adventure direction only.
 
 ## Milestone 6 — Verification and documentation (done)
 
-- [x] Headless integration suite (153 checks) covering autoloads, state, data, assets, combat,
-      farming, economy, guild, equipment, saves and world assembly.
+- [x] Headless integration suite (180 checks) covering autoloads, state, data, assets, combat,
+      farming, economy, guild, equipment, save reliability, settings, movement and world assembly.
 - [x] Visual QA of the village and farm via captured frames; fixed depth sorting, plaza layout,
       empty objective panel and missing icon.
 - [x] README, design document, roadmap, asset licences, development report, test report.
@@ -66,6 +66,17 @@ adventure direction only.
 - [x] Animated water tiles, spaced forest canopies, drifting leaves and night fireflies.
 - [x] Fixed a pipeline regression where `gen_world.py` overwrote fantasy prop metadata, which
       had made the guild hall, market, notice board and workbench invisible.
+
+## Stability patch (done)
+
+- [x] Recoverable checkpoint tag `checkpoint-v0.8.0-audit` before changes.
+- [x] Removed unused locals, members, functions and the vestigial `patrol_radius` parameter.
+- [x] Fixed `name` parameter shadowing and unused-parameter warnings without global suppression.
+- [x] Made intentional integer division explicit in clock and tile calculations.
+- [x] Eliminated shutdown ObjectDB leaks via headless playback skip and a graceful audio-aware quit.
+- [x] Hardened saves: atomic writes, rotated backup, schema validation, corrupt-file fallback and
+      a real save on "Save & Main Menu".
+- [x] Lowered default audio to 35% music / 50% effects while preserving existing settings.
 
 ## Next — deepening the life sim
 

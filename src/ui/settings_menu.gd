@@ -3,6 +3,12 @@ extends CanvasLayer
 
 signal closed
 
+var _music_slider: HSlider
+var _sfx_slider: HSlider
+var _music_label: Label
+var _sfx_label: Label
+var _fullscreen: CheckButton
+
 
 func _ready() -> void:
 	layer = 30
@@ -32,50 +38,58 @@ func _build() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
-	var music_label := UITheme.label("Music  %d%%" % int(Game.music_volume * 100.0), 8)
-	vbox.add_child(music_label)
-	var music := HSlider.new()
-	music.min_value = 0
-	music.max_value = 100
-	music.step = 5
-	music.value = Game.music_volume * 100.0
-	music.custom_minimum_size = Vector2(220, 12)
-	music.value_changed.connect(func(v: float) -> void:
-		Game.music_volume = v / 100.0
-		music_label.text = "Music  %d%%" % int(v)
+	_music_label = UITheme.label("", 8)
+	vbox.add_child(_music_label)
+	_music_slider = HSlider.new()
+	_music_slider.min_value = 0
+	_music_slider.max_value = 100
+	_music_slider.step = 5
+	_music_slider.custom_minimum_size = Vector2(220, 12)
+	_music_slider.value_changed.connect(func(v: float) -> void:
+		Game.music_volume = clampf(v / 100.0, 0.0, 1.0)
+		_music_label.text = "Music  %d%%" % int(v)
 		Audio.apply_volumes())
-	vbox.add_child(music)
+	vbox.add_child(_music_slider)
 
-	var sfx_label := UITheme.label("Effects  %d%%" % int(Game.sfx_volume * 100.0), 8)
-	vbox.add_child(sfx_label)
-	var sfx := HSlider.new()
-	sfx.min_value = 0
-	sfx.max_value = 100
-	sfx.step = 5
-	sfx.value = Game.sfx_volume * 100.0
-	sfx.custom_minimum_size = Vector2(220, 12)
-	sfx.value_changed.connect(func(v: float) -> void:
-		Game.sfx_volume = v / 100.0
-		sfx_label.text = "Effects  %d%%" % int(v)
+	_sfx_label = UITheme.label("", 8)
+	vbox.add_child(_sfx_label)
+	_sfx_slider = HSlider.new()
+	_sfx_slider.min_value = 0
+	_sfx_slider.max_value = 100
+	_sfx_slider.step = 5
+	_sfx_slider.custom_minimum_size = Vector2(220, 12)
+	_sfx_slider.value_changed.connect(func(v: float) -> void:
+		Game.sfx_volume = clampf(v / 100.0, 0.0, 1.0)
+		_sfx_label.text = "Effects  %d%%" % int(v)
 		Audio.apply_volumes())
-	vbox.add_child(sfx)
+	vbox.add_child(_sfx_slider)
 
-	var full := CheckButton.new()
-	full.text = "Fullscreen"
-	full.button_pressed = Game.fullscreen
-	full.toggled.connect(func(on: bool) -> void:
+	_fullscreen = CheckButton.new()
+	_fullscreen.text = "Fullscreen"
+	_fullscreen.toggled.connect(func(on: bool) -> void:
 		Game.fullscreen = on)
-	vbox.add_child(full)
+	vbox.add_child(_fullscreen)
 
 	var back := UITheme.button("Back", 200)
 	back.pressed.connect(close)
 	vbox.add_child(back)
 	vbox.add_child(UITheme.label("Press Esc to return", 8, UITheme.MUTED))
+	_sync_controls()
+
+
+func _sync_controls() -> void:
+	var music := int(round(Game.music_volume * 100.0))
+	var sfx := int(round(Game.sfx_volume * 100.0))
+	_music_slider.set_value_no_signal(music)
+	_sfx_slider.set_value_no_signal(sfx)
+	_music_label.text = "Music  %d%%" % music
+	_sfx_label.text = "Effects  %d%%" % sfx
+	_fullscreen.set_pressed_no_signal(Game.fullscreen)
 
 
 func open() -> void:
+	_sync_controls()
 	visible = true
-	Game.save_settings()
 
 
 func close() -> void:
