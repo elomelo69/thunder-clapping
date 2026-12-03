@@ -248,8 +248,9 @@ goods at turn-in; hunts track kills automatically.
 - Animated elements: four-frame swaying tree canopies, four-frame water tiles, drifting leaf
   particles in the forest, fireflies at night, rotating rain/fog/lightning, lantern and campfire
   point lights, soft character shadows, smoothed camera with trauma shake.
-- Audio: menu, prologue, forest, village, farming, market, guild, regional, dungeon and boss music;
-  layered forest/village/rain/weather ambience; over 40 SFX for hits, tools, planting, crafting,
+- Audio: nine shared themes covering menu/village, exploration, prologue/storm, boss fights and the
+  five regions (also used in farming, market, guild and dungeon scenes); forest/village/rain/weather
+  ambience beds plus positional fire and water; over 40 SFX for hits, tools, planting, crafting,
   fishing, coins, animals, UI and story beats. All 68 assets are 44.1 kHz and route through nine
   buses (Master, Music, Ambience, SFX, Combat, Footsteps, Weather, UI, Cinematics), each with its
   own trim, volume and mute; music and ambience crossfade between two voices and effects are
