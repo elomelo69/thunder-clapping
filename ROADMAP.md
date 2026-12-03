@@ -42,7 +42,7 @@ adventure direction only.
 - [x] Goblin raid event after two harvests: five raiders, combat music, objective.
 - [x] Guild invitation after the raid; guild hall commission board.
 - [x] Three rotating commissions, one active at a time, kill tracking, coin/XP/guild XP rewards.
-- [x] Bronze → Iron → Silver → Gold rank progression.
+- [x] **F → E → D → C → B → A → S** guild rank progression.
 - [x] Boss encounter: Gorehorn in the eastern clearing, gated by a trigger zone.
 
 ## Milestone 6 — Verification and documentation (done)
@@ -118,6 +118,27 @@ adventure direction only.
 - [x] 300 automated checks passing (67 new Phase 4 checks), four new gameplay captures in
       `docs/screenshots/`, all reports updated.
 
+## Phase 5 — advanced farming, crafting and economy (done)
+
+- [x] Nine crops (rice, wheat, potato, carrot, tomato, cabbage, onion, pumpkin, moonbell) with
+      per-crop seed prices, stage counts, seasons, yields and quality grades.
+- [x] Growth modifiers: soil quality, compost, irrigation, hoe tier, Green Thumb, season and
+      clear/rain/fog/storm weather; storm lowers both growth and quality.
+- [x] Four seasons of eight days, a Manor greenhouse that ignores season, 28 field plots with the
+      southern 14 bought for 450 coins, and hoe/axe/pickaxe/rod/can upgrade tiers.
+- [x] Gathering expansion: node health and respawn for trees, rocks, fibre and herbs; iron and
+      steel tools improve fine-material odds; four fishing spots with weather/rod catch tables.
+- [x] Crafting: 30 workbench, kitchen and forge recipes, crafting XP and level-gated recipes that
+      turn logs into firewood/planks, wheat into flour, and crops and fish into meals.
+- [x] Economy: finite merchant stock with partial daily restock, supply/demand heat with half-life
+      decay, two rotating daily orders, atomic buys/sells and a daily income/expense ledger.
+- [x] Property: Camp → Cottage → Farmhouse → Manor house tiers and storage, coop and barn,
+      chickens/cows/goats with daily feeding and production, purchased with earned coins.
+- [x] Interfaces: market, home/ledger, kitchen/forge/workbench, inventory and HUD updates showing
+      stock, values, growth progress, requirements and the day's profit.
+- [x] 630 automated checks passing (171 Phase 5 and 14 input-driven combat checks), four new
+      gameplay captures in `docs/screenshots/`, all reports updated.
+
 ## Next — deepening the life sim
 
 1. **NPC schedules and affinity.** Give each villager a simple daily route (home → well → market →
@@ -125,10 +146,11 @@ adventure direction only.
    tab in dialogue, and small perks (seed discount, free potion, extra commission slot).
 2. **Quest data file.** Move the hard-coded story beats into a data-driven quest list with
    prerequisites, so new side quests do not require touching `world.gd`.
-3. **More crops and seasons.** Add potato and wheat, a season field in `Game`, and crop viability
-   per season; winter slows growth and changes the tile palette.
-4. **Weather effects on farming.** Rain waters plots for free, storms damage exposed crops unless
-   covered, and lightning can strike trees for free wood (with a risk).
+3. **Artisan production.** A preserves jar and a cheese press that turn surplus crops and milk into
+   higher-value goods with their own ageing timers, giving the late-game farm a second production
+   chain.
+4. **Seasonal festivals.** A market fair at the end of each season with a crop-quality contest, a
+   rotating vendor and a one-day price bonus, built on the existing daily order board.
 
 ## Next — combat and dungeons
 
@@ -136,8 +158,8 @@ adventure direction only.
    on the existing alert/pursuit/retreat state machine.
 6. **Dungeon region.** A cave entrance in the eastern wood with two rooms, a locked door keyed to
    guild rank Iron, and a mini-boss.
-7. **Blacksmith tiers.** Upgrade paths for the existing five weapon styles and two armour tiers,
-   with named upgrade levels and stat previews in the satchel.
+7. **Weapon upgrade tiers.** Named upgrade paths beyond steel for the five weapon styles and the
+   armour tiers, with stat previews in the satchel; the tool tiers and forge are already in place.
 8. **Boss summons.** A late Gorehorn phase that calls two goblins, using the existing rail-free
    phase hooks and the raid spawner.
 

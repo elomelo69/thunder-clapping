@@ -52,16 +52,30 @@ the top panel.
   woods with a boss clearing.
 - Opening cinematic prologue (poverty, storm, lightning) that flows into the forest awakening,
   meeting Talukdar, walking to the village and receiving hoe, watering can and seeds.
-- Farming: till, plant, water, four-stage growth (16 s per stage while watered), harvest; rice,
-  carrots and cabbage; 14 field plots. Plots persist in the save.
-- Gathering: trees (axe, multiple hits), rocks and fibre bushes respawn on a timer; wood, stone,
-  fibre and iron ore feed crafting.
-- Crafting at the workbench: iron axe, iron sword, leather vest, herbal tonic, plus a 300-coin
-  irrigation upgrade that waters crops automatically and doubles their growth speed.
+- Farming: nine crops (rice, wheat, potato, carrot, tomato, cabbage, onion, pumpkin and moonbell),
+  each with its own seed price, stage count and seasons. Till, plant, water, fertilize and harvest;
+  soil quality, compost, irrigation, hoe tier and Green Thumb change growth speed, while season,
+  weather and tool tier roll each harvest into plain, Fine or Prime grades. The original 14 plots
+  are joined by 14 southern plots bought for 450 coins.
+- Gathering: trees, rocks, fibre bushes and herb patches, each with node health and a respawn
+  timer; iron and steel tools speed gathering and improve fine-material odds, and four pond spots
+  yield fish by weather and rod tier. Chopping, mining, fishing and foraging have their own swing
+  animation and sound.
+- Crafting: 30 recipes across the workbench, kitchen and forge. Logs split into firewood and
+  planks, wheat mills into flour, crops cook into bread, stew, soup, pie and tea, and the forge
+  smelts ingots and upgrades hoes, axes, pickaxes, rods and weapons. Recipes unlock with crafting
+  XP earned by making things.
+- Economy: Rafi's stall has finite stock that restocks by 60% of the gap each day, supply/demand
+  heat that raises buy prices and lowers sell prices, two rotating daily orders and the existing
+  supply contract. Every purchase and sale is atomic; the home panel keeps a daily income and
+  expense ledger.
+- Property: four house tiers (Camp, Cottage, Farmhouse, Manor) with 30–160 storage, a purchasable
+  south field, a coop and barn, and chickens, cows and goats that must be fed before they produce
+  eggs, milk and cheese. The Manor adds a greenhouse that ignores season.
+- Interfaces: merchant, kitchen/forge/workbench, inventory, home/ledger and HUD screens show
+  stock, prices, growth progress, recipe requirements, storage and the day's earnings.
 - Equipment slots for weapon and armour, defence that reduces incoming damage, and monster loot
   (goblin fangs, slime gel, ogre horns, Gorehorn's trophy).
-- Economy: coins, buy/sell shop with per-item prices, a rotating daily **supply contract** that
-  pays a bonus for delivering crops or wood.
 - Combat: light/heavy combos, stamina, dodge i-frames, hit-stop, screen shake, damage numbers,
   enemy wind-ups, health bars; goblins, slimes, ogres and the boss **Gorehorn**.
 - Progression: XP and levels, four unlockable skills, guild XP with **F → E → D → C → B → A → S**
@@ -119,15 +133,18 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-300 automated checks cover autoload registration, game state, content data, generated assets and
+630 automated checks cover autoload registration, game state, content data, generated assets and
 per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
-stamina costs and arrow projectiles), attributes and skill points, monster alert/retreat states and
-boss phase escalation, farming, economy, F–S guild commissions (hunts and deliveries), commissions
-surviving midnight, equipment, irrigation, save reliability (backup rotation, corrupt or invalid
-primary fallback, transaction validation, pre-Phase-4 saves), settings defaults and persistence,
-movement, guild registration, panel and dialogue movement locks, panel construction and full world
-assembly. The runner exits 0 on success, 1 on
-failure. See `TEST_REPORT.md` for the latest results and what is not covered.
+stamina costs, arrow projectiles and input-driven combo/parry/bow/boss-transition paths), attributes
+and skill points, monster alert/retreat states and boss phase escalation, the nine crops and their
+seasons, soil/fertilizer/irrigation/weather growth modifiers and quality grades, gathering tiers and
+regeneration, crafting stations, recipe gates and crafting XP, market stock/heat/orders and atomic
+trades, property tiers, livestock feeding and production, farming-to-market cycles, F–S guild
+commissions (hunts and deliveries), commissions surviving midnight, equipment, irrigation, save
+reliability (backup rotation, corrupt or invalid primary fallback, transaction validation,
+pre-Phase-4 and pre-Phase-5 saves), settings defaults and persistence, movement, guild registration,
+panel and dialogue movement locks, panel construction and full world assembly. The runner exits 0
+on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not covered.
 
 ## Screenshots
 
@@ -141,6 +158,13 @@ Phase 4 captures (also in `docs/screenshots/`):
 - `phase4_boss_phase3.png` — Gorehorn in phase 3 with the quake telegraph and the boss bar.
 - `phase4_attributes.png` — the satchel's attribute and skill-point panel.
 
+Phase 5 captures (also in `docs/screenshots/`):
+
+- `phase5_farm.png` — mixed crops at different stages, chickens, a goat and a cow by the pens.
+- `phase5_market.png` — Rafi's stall with finite stock, prices and the buy/sell controls.
+- `phase5_kitchen.png` — the kitchen recipe list with ingredient counts and crafting level.
+- `phase5_home.png` — the Cottage panel: house upgrade, south field, coop/barn and livestock.
+
 ## Documentation
 
 - `GAME_DESIGN.md` — world, story, systems, progression and content tables.
@@ -151,7 +175,10 @@ Phase 4 captures (also in `docs/screenshots/`):
 
 ## Known limitations
 
-- Combat and economy balance is first-pass; numbers are tuned for a short demo, not a long campaign.
+- Combat, farming and economy balance is first-pass; prices and growth rates are tuned by
+  arithmetic and automated checks, not by a long hand-played campaign.
+- The full farming-to-market cycle is covered in code, but no one has played a multi-season farm
+  by hand to judge whether the pacing feels right.
 - The prologue and guild registration are written and load, but the full input-driven sequence has
   not been played end-to-end (see `TEST_REPORT.md`).
 - NPCs are stationary; there are no schedules or walk cycles in the village yet.

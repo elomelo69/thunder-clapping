@@ -1,15 +1,21 @@
 class_name ResourceNode
 extends StaticBody2D
-## Choppable tree, mineable rock or gatherable bush. Reusable in forest regions.
+## Choppable tree, mineable rock, gatherable bush or herb patch. Higher-tier
+## tools break nodes faster and improve the odds of a fine material.
 
 signal gathered(resource: String, amount: int)
 
-enum Kind { TREE, ROCK, BUSH }
+enum Kind { TREE, ROCK, BUSH, HERB }
 
 const DATA := {
-	Kind.TREE: {"hp": 4, "prompt": "Chop tree", "respawn": 95.0, "prop": "tree"},
-	Kind.ROCK: {"hp": 3, "prompt": "Break rock", "respawn": 75.0, "prop": "rock_mid"},
-	Kind.BUSH: {"hp": 1, "prompt": "Gather fibers", "respawn": 45.0, "prop": "bush"},
+	Kind.TREE: {"hp": 4, "prompt": "Chop tree", "respawn": 95.0, "prop": "tree",
+		"tool": "axe", "base": "wood", "fine": "wood_fine", "yield": 3},
+	Kind.ROCK: {"hp": 3, "prompt": "Mine rock", "respawn": 75.0, "prop": "rock_mid",
+		"tool": "pickaxe", "base": "stone", "fine": "stone_fine", "yield": 2},
+	Kind.BUSH: {"hp": 1, "prompt": "Gather fibers", "respawn": 45.0, "prop": "bush",
+		"tool": "", "base": "fiber", "fine": "fiber_fine", "yield": 2},
+	Kind.HERB: {"hp": 1, "prompt": "Forage herbs", "respawn": 38.0, "prop": "fern",
+		"tool": "", "base": "herb", "fine": "mushroom", "yield": 1},
 }
 
 var kind: Kind = Kind.TREE
@@ -83,29 +89,48 @@ func _process(delta: float) -> void:
 			_respawn()
 
 
+func _tool() -> String:
+	return String(DATA[kind].get("tool", ""))
+
+
 func get_prompt(_player: Node) -> String:
 	if depleted:
 		return ""
-	if kind == Kind.TREE and Game.item_count("axe") <= 0 and Game.item_count("iron_axe") <= 0:
-		return "Need an axe"
+	var tool := _tool()
+	if tool != "" and not Game.has_tool(tool):
+		return "Need a %s" % tool
+	if kind == Kind.TREE:
+		return "%s (axe %d)" % [String(DATA[kind]["prompt"]), Game.tool_power("axe")]
+	if kind == Kind.ROCK:
+		return "%s (pickaxe %d)" % [String(DATA[kind]["prompt"]), Game.tool_power("pickaxe")]
 	return String(DATA[kind]["prompt"])
 
 
 func interact(player: Node) -> void:
 	if depleted:
 		return
-	if kind == Kind.TREE and Game.item_count("axe") <= 0 and Game.item_count("iron_axe") <= 0:
-		Game.notify("You need an axe to chop trees.")
+	var tool := _tool()
+	if tool != "" and not Game.has_tool(tool):
+		Game.notify("You need a %s to work this." % tool)
 		Audio.play_sfx("ui_back", 0.05, 0.6)
 		return
 	if player is Player:
-		(player as Player).swing_at(global_position + Vector2(0, -10),
-			"chop" if kind == Kind.TREE else "hoe")
+		var anim := "chop" if kind == Kind.TREE else ("hoe" if kind == Kind.ROCK else "interact")
+		(player as Player).swing_at(global_position + Vector2(0, -10), anim)
 	var power := 1
-	if Game.item_count("iron_axe") > 0:
-		power = 2
+	match kind:
+		Kind.TREE:
+			power = Game.tool_power("axe")
+		Kind.ROCK:
+			power = Game.tool_power("pickaxe")
+	power = maxi(1, power)
 	hp -= power
-	Audio.play_sfx("punch_heavy" if kind == Kind.TREE else "kick", 0.12, 0.55)
+	if kind == Kind.TREE:
+		Audio.play_sfx("chop", 0.12, 0.55)
+	elif kind == Kind.ROCK:
+		Audio.play_sfx("mine", 0.14, 0.6)
+	else:
+		Audio.play_sfx("pickup", 0.12, 0.4)
 	CombatFX.effect(get_parent(), global_position + Vector2(0, -20), "dust")
 	CombatFX.popup(get_parent(), global_position + Vector2(0, -34),
 		"%d/%d" % [maxi(0, hp), max_hp], UITheme.MUTED)
@@ -113,36 +138,43 @@ func interact(player: Node) -> void:
 	tw.tween_property(_art, "position:x", _base_art_pos.x + 3.0, 0.05)
 	tw.tween_property(_art, "position:x", _base_art_pos.x - 2.0, 0.05)
 	tw.tween_property(_art, "position:x", _base_art_pos.x, 0.06)
+	if kind == Kind.HERB:
+		CombatFX.effect(get_parent(), global_position + Vector2(0, -18), "dust")
 	if hp <= 0:
-		_deplete()
+		_deplete(power)
 
 
-func _deplete() -> void:
+func _fine_chance(power: int) -> float:
+	var chance := 0.1 + float(power) * 0.11
+	if Game.has_skill("Green Thumb"):
+		chance += 0.05
+	return clampf(chance, 0.05, 0.6)
+
+
+func _deplete(power: int) -> void:
 	depleted = true
 	respawn_left = float(DATA[kind]["respawn"])
 	shape.set_deferred("disabled", true)
 	zone.enabled = false
-	var amount := 0
-	match kind:
-		Kind.TREE:
-			amount = 3
-			Game.add_item("wood", amount)
-			if randf() < 0.35:
-				Game.add_item("fiber", 1)
-		Kind.ROCK:
-			amount = 2
-			Game.add_item("stone", amount)
-			if randf() < 0.3:
-				Game.add_item("ore", 1)
-		Kind.BUSH:
-			amount = 2
-			Game.add_item("fiber", amount)
-			if randf() < 0.25:
-				Game.add_item("wood", 1)
+	var d: Dictionary = DATA[kind]
+	var base_item := String(d["base"])
+	var fine_item := String(d["fine"])
+	var amount := int(d["yield"]) + maxi(0, power - 1)
+	Game.add_item(base_item, amount)
+	var fine := 0
+	if randf() < _fine_chance(power):
+		fine = 1
+		Game.add_item(fine_item, 1)
+	if kind == Kind.ROCK and randf() < 0.35:
+		Game.add_item("ore", 1)
+	if kind == Kind.HERB and randf() < 0.3:
+		Game.add_item("mushroom", 1)
 	Game.add_xp(4)
-	gathered.emit(String(DATA[kind]["prop"]), amount)
+	gathered.emit(String(d["prop"]), amount)
 	CombatFX.popup(get_parent(), global_position + Vector2(0, -40),
-		"+%d %s" % [amount, _resource_label()], UITheme.GREEN)
+		"+%d %s%s" % [amount, ItemDB.display_name(base_item),
+			(" +%s" % ItemDB.display_name(fine_item)) if fine > 0 else ""],
+		UITheme.GREEN)
 	var tw := create_tween()
 	tw.tween_property(_art, "modulate:a", 0.28, 0.25)
 	if kind == Kind.TREE:
@@ -166,13 +198,3 @@ func _respawn() -> void:
 	_base_art_pos = _art.position
 	_art.modulate.a = 0.0
 	create_tween().tween_property(_art, "modulate:a", 1.0, 0.4)
-
-
-func _resource_label() -> String:
-	match kind:
-		Kind.TREE:
-			return "wood"
-		Kind.ROCK:
-			return "stone"
-		_:
-			return "fiber"

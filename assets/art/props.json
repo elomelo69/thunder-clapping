@@ -705,5 +705,55 @@
       -4
     ],
     "occluder": false
+  },
+  "kitchen": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      84,
+      68
+    ],
+    "origin": [
+      42,
+      66
+    ],
+    "collision": [
+      72,
+      20,
+      0,
+      -10
+    ],
+    "occluder": true,
+    "light": [
+      0.95,
+      0.62,
+      0.3,
+      0.7
+    ]
+  },
+  "forge": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      88,
+      72
+    ],
+    "origin": [
+      44,
+      70
+    ],
+    "collision": [
+      76,
+      24,
+      0,
+      -12
+    ],
+    "occluder": true,
+    "light": [
+      0.98,
+      0.55,
+      0.24,
+      0.9
+    ]
   }
 }

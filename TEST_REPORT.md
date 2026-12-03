@@ -18,22 +18,24 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run after the Phase 4 character, animation and combat pass:
+Latest run after the Phase 5 advanced farming, crafting and economy pass:
 
 ```
-checks: 300   failures: 0
-  state      21
-  content    69
-  assets      9
-  combat     13
-  farming     8
-  economy     2
-  guild       6
-  save       11
-  patch      32
-  expansion  37
-  phase4     67
-  world      25
+checks: 630   failures: 0
+  state        21
+  content     209
+  assets        9
+  combat       13
+  farming       8
+  economy       2
+  guild         6
+  save         11
+  patch        32
+  expansion    37
+  phase4       67
+  combat_input 14
+  phase5      171
+  world        30
 RESULT: PASS
 ```
 
@@ -49,7 +51,7 @@ quitting so stopped playbacks are released deterministically.
 | Group | Checks | What is asserted |
 | --- | --- | --- |
 | State | 21 | autoload registration (`Game`, `Audio`, `SaveManager`, `Router`), new-run defaults, inventory stacking/removal limits, coin add/spend/overspend, XP and levels, skill unlock, midnight rollover, daily contract refresh |
-| Content data | 69 | crop seed/yield/stage data, recipe outputs and materials, item icons on disk for every item (including the five weapon styles and two armour tiers) |
+| Content data | 209 | crop seed/yield/stage/season data for all nine crops, plain/Fine/Prime grades and prices, 30 station recipes and their materials, tool tiers, animal products, and item icons on disk for every item (including the five weapon styles and two armour tiers) |
 | Assets | 9 | player idle/walk/diagonal/heavy animations, walk frame count, eight tile atlases, eight grass variants, attack animations for all four monster kinds |
 | Combat | 13 | sprite frames, spawn health, damage and hurt state, stamina cost, dodge state and i-frames, goblin health, lethal damage, kill registration, player death and `Game.deaths` |
 | Farming | 8 | tilling, planting and seed consumption, watering, harvest, plot clearing, harvest counter, persistence |
@@ -59,9 +61,11 @@ quitting so stopped playbacks are released deterministically.
 | Patch | 32 | fresh-install volume defaults (35% music, 50% effects), preservation of existing audio preferences, settings round-trip, applied music dB, save round-trip on a temporary path, backup rotation, corrupt-main fallback, corrupt-without-backup rejection, incomplete payload rejection, newer-schema rejection, cleanup of main and backup |
 | Expansion | 37 | rank F start and E at 150 XP, equipment bonuses, irrigation purchase and no double-buy, gathering commission flow, tool animations, receptionist sprite, prologue scene, goblin loot, fantasy prop metadata |
 | Phase 4 | 67 | five attributes start at 3 and reject unearned points, levelling grants points, spending raises attack/stamina/health, crit chance bounds, all six weapon styles complete and distinct (combo, reach, ranged), weapon/armour overlay and arrow art on disk, block animation and shoot animation, block damage reduction and stamina cost, parry negation inside the window, guard break at zero stamina, dagger vs axe stamina cost, bow spawns an arrow with damage, monster telegraph node, alert and retreat states, stagger-vulnerable damage, boss phases 1→2→3 and monotonic phases, corrupt-primary save fallback, invalid-payload fallback that preserves the good backup, negative-stack rejection, pre-Phase-4 save compatibility |
-| World | 25 | 14 plots, player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, receptionist spawn, ambient layer, shop/notice/craft/inventory/guild panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
+| Combat input | 14 | real `Input.action_press` paths: pressing J starts a light attack, the first swing opens the combo window, a second press chains to step two, holding L raises the guard, a fresh guard parries and negates damage, releasing L drops it, an equipped bow fires an ArrowProjectile from attack input, Gorehorn starts in phase one and real damage drives phases two and three while the telegraph remains present |
+| Phase 5 | 171 | nine crops, seasons and season wrapping, growth modifiers for season/compost/irrigation/storm/greenhouse, quality grades and prices, locked→tilled→planted→watered→fertilized→harvested plot loop, rain watering, node tiers and regeneration, pickaxe/herb/fishing gates and catches, crafting level gates, firewood/flour/ingot/bread/stew and steel sword crafts, failed crafts consuming nothing, batched crafts, market stock and price moves, atomic buys/sells, ledger income/expense/reset, two daily orders and one-delivery rule, restock at midnight, house tiers/storage/deposit/withdraw/overflow, field purchase, coop/barn, chicken/cow/goat feeding and production, collection, and the farming-to-market economic cycle |
+| World | 30 | 28 plots (14 locked without the expansion), player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, receptionist spawn, ambient layer, kitchen/forge stations, four fishing spots, coop/barn pens, home door, shop/notice/craft/inventory/guild/home panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
 
-Total: 206.
+Total: 630.
 
 ### Phase 3 regression additions
 
@@ -82,6 +86,44 @@ already added:
 
 Group totals move from 180 to 206 (patch 21 → 32, expansion 26 → 37, world 18 → 25).
 
+### Phase 5 regression additions
+
+The Phase 5 pass adds 171 checks in a dedicated group, 14 input-driven combat checks and 5 extra
+world checks (300 → 630 in total; content data grows from 69 to 209 because every new seed, crop,
+grade, recipe, tool tier and animal product is asserted).
+
+- **Farming (crops, seasons, quality).** All nine crops exist with seeds, prime grades and at least
+  one season; day 1/9/17/25 map to spring/summer/autumn/winter and wrap; in-season crops grow faster
+  than out-of-season crops; compost and irrigation raise the rate; storms lower it; the Manor
+  greenhouse removes the off-season penalty; quality scores map to plain/Fine/Prime, prime sells for
+  more and seeds have a real purchase price.
+- **Plot lifecycle.** A plot in locked expansion land refuses the hoe and explains why; purchasing
+  the field unlocks it; till → plant → water → fertilize consumes the compost, raises soil and
+  bounds progress; a mature crop is harvestable, yields graded wheat, clears the plot and increments
+  the harvest counter; rain waters a plot without the can.
+- **Gathering, foraging and fishing.** A tree depletes after repeated chops and regenerates on its
+  timer; a rock refuses mining without a pickaxe and yields stone with one; a herb patch yields
+  herbs; fishing refuses without a rod, lands a fish with the fine rod and enters its cooldown.
+- **Crafting.** Crafting starts at level 1 and advanced recipes are gated; logs split into 3
+  firewood and consume the log; crafting grants XP and raises the level, which unlocks the steel
+  sword; flour, ingots, bread and stew produce the right outputs and consume the right inputs;
+  unknown recipes and missing materials leave state untouched; recipes batch by five.
+- **Market and ledger.** Buying spends the listed price, reduces stock and enters the ledger;
+  buying beyond stock or coins fails without spending; selling pays the listed price, removes the
+  goods and records income; selling more than held or zero is rejected; flooding the stall lowers
+  the sell price; the buy/sell spread means selling wood back cannot print coins; two orders are
+  posted, deliver once and pay; midnight resets today's ledger, keeps yesterday's totals, restocks
+  and posts new orders.
+- **Property, storage and livestock.** House upgrades cost coins, enter the ledger and raise storage
+  from 30 to 60; deposits and withdrawals move exact stacks, overflow and over-withdrawal fail
+  without touching the satchel; the south field can be bought once and unlocks its plots; a coop and
+  barn can be built; chickens, cows and goats can be bought within capacity; feeding consumes feed,
+  the next day marks them ready, and collecting returns eggs/milk; the farming-to-market cycle
+  plants, grows, harvests and sells a crop for a net gain.
+- **Input-driven combat regressions.** The 14 checks above press the real actions rather than
+  calling internals, so a broken input map or a state machine that ignores a fresh press fails the
+  suite.
+
 ### Screenshots
 
 Before/after gameplay frames were captured with the built-in `--shot` mode and are stored in
@@ -93,6 +135,14 @@ Before/after gameplay frames were captured with the built-in `--shot` mode and a
 - `before_pond.png` / `after_pond.png`
 
 They are direct viewport captures from the running game, not mock-ups.
+
+Phase 5 captures use the same `--shot` path with a prepared demo farm (coins, mixed crops at several
+stages, chickens/cow/goat, storage and a day's ledger) so the interfaces show real content:
+
+- `phase5_farm.png` — crop stages, animals and a farming prompt.
+- `phase5_market.png` — stock, prices and buy/sell controls.
+- `phase5_kitchen.png` — recipe requirements and crafting level.
+- `phase5_home.png` — house/farm upgrades, livestock and the daily books.
 
 ### Stability patch checks
 
@@ -130,11 +180,14 @@ They are direct viewport captures from the running game, not mock-ups.
 
 ## Scene and startup validation
 
-- `godot --headless --path . --import` — clean.
+- `godot --headless --path . --import` — clean, including the four new `docs/screenshots/`
+  imports.
 - `godot --headless --editor --quit` — clean.
 - Title scene windowed for 240 frames — clean.
 - World scene headless for 180 frames — clean.
 - Prologue scene headless for 180 frames — clean.
+- Phase 5 headless boot (`res://src/main.tscn --quit-after 180`) — exit 0, no script/parse errors,
+  no leak lines.
 - Windowed graceful quit probe with active music, ambience and SFX — no leaked instances.
 
 ## Manual / visual verification
@@ -146,29 +199,33 @@ Frames captured earlier from the running world and inspected (`.tools/`, ignored
 3. **Pond:** animated water, spaced canopies, slime, rocks, mushroom.
 4. **Prologue:** night rain, moon, title rule, first story card.
 
-No new visual changes were made in this patch, so no new frames were required.
+Phase 5 frames captured and inspected:
+
+5. **Farm:** mixed wheat/tomato/cabbage/pumpkin/rice plots, chickens, goat and cow; the first capture
+   was taken before the demo state was applied and was retaken with crops and animals visible.
+6. **Market:** stock counts, buy/sell prices and disabled affordances.
+7. **Kitchen:** recipe list with ingredient counts and locked recipes; row spacing was increased
+   after the first capture looked cramped.
+8. **Home:** house upgrade, south field, coop/barn, livestock rows and the ledger; animal buy
+   buttons were moved from full-width bars into their rows after inspection.
 
 ## Not covered
 
 The following were **not** executed and are not claimed as working:
 
-- A full input-driven Phase 4 playthrough: parries, combos, bow shots, enemy pursuit around props,
-  the Gorehorn introduction/defeat beats and phase transitions were exercised through code paths
-  and captured in stills, not played start to finish by hand.
-- Combat balance was tuned by inspection and simple damage/stamina arithmetic, not by playtesting
-  against a spread of player skill; the boss is intended to be fair but has not been beaten in a
-  live session.
-- Footstep audio per surface, hit-stop feel, controller play and the new camera look-ahead were not
-  listened to or measured on hardware.
-
-- Manual walking/clicking through the full prologue, intro chain, raid, boss fight,
-  game-over/respawn, or the pause-to-menu save flow (movement, registration and the panels are
-  covered programmatically).
-- Browser-style interaction with every button in the shop, crafting and guild lists.
-- Audio quality/listening checks; only stream loading, volume application and clean shutdown are
-  asserted.
-- Performance profiling on low-end hardware, alternate resolutions, fullscreen toggling and
-  controller input.
+- A full input-driven playthrough. Combo presses, parry timing, bow shots and boss phase transitions
+  are now tested with real `Input` actions, but the intro, raid, boss introduction/defeat beats and
+  the game-over/respawn flow were not played start to finish by hand.
+- Combat, farming and economy balance was tuned by inspection and arithmetic, not by playtesting
+  against a spread of player skill or a multi-season farm. The boss has not been beaten in a live
+  session, and nobody has judged whether the crop/price pacing feels right over a full year.
+- Manual walking/clicking through every panel button: the panels are constructed and their core
+  transactions are asserted, but each Store/Take/Buy/Sell/Craft control was not clicked one by one.
+- Audio quality/listening checks for the new chop, mine, fish, craft, plant, coin and animal SFX;
+  only stream loading, volume application and clean shutdown are asserted.
+- Footstep audio per surface, hit-stop feel, controller play and camera look-ahead were not
+  measured on hardware.
+- Performance profiling on low-end hardware, alternate resolutions and fullscreen toggling.
 - A real corrupted save on disk was simulated with temporary files, not by interrupting a write.
 
 ## Reproduce
@@ -182,4 +239,8 @@ godot --path . res://src/world/world.tscn -- --shot --gear     # Phase 4 capture
 godot --path . res://src/world/world.tscn -- --shot --combat
 godot --path . res://src/world/world.tscn -- --shot --boss
 godot --path . res://src/world/world.tscn -- --shot --stats
+godot --path . res://src/world/world.tscn -- --shot --market   # Phase 5 captures
+godot --path . res://src/world/world.tscn -- --shot --home
+godot --path . res://src/world/world.tscn -- --shot --craft
+godot --path . res://src/world/world.tscn -- --shot --farm
 ```

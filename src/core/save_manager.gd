@@ -154,6 +154,39 @@ func _valid_payload(d: Dictionary) -> bool:
 		for key: String in Game.ATTRIBUTES:
 			if not _is_number(attrs.get(key, 3)) or int(attrs.get(key, 3)) < 1:
 				return false
+	# Phase 5 fields are optional so older saves keep loading, but a present
+	# value must be sane. Storage is another currency-adjacent inventory.
+	if d.has("house_level") and (not _is_number(d["house_level"]) or int(d["house_level"]) < 0):
+		return false
+	if d.has("farm_expansion") and (not _is_number(d["farm_expansion"]) or int(d["farm_expansion"]) < 0):
+		return false
+	if d.has("craft_xp") and (not _is_number(d["craft_xp"]) or int(d["craft_xp"]) < 0):
+		return false
+	if d.has("buildings") and typeof(d["buildings"]) != TYPE_DICTIONARY:
+		return false
+	if d.has("ledger_today") and typeof(d["ledger_today"]) != TYPE_DICTIONARY:
+		return false
+	if d.has("market") and typeof(d["market"]) != TYPE_DICTIONARY:
+		return false
+	if d.has("daily_orders") and typeof(d["daily_orders"]) != TYPE_ARRAY:
+		return false
+	if d.has("storage"):
+		if typeof(d["storage"]) != TYPE_DICTIONARY:
+			return false
+		var stored: Dictionary = d["storage"]
+		for key: Variant in stored:
+			if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
+				return false
+			if not _is_number(stored[key]) or int(stored[key]) < 0:
+				return false
+	if d.has("livestock"):
+		if typeof(d["livestock"]) != TYPE_ARRAY:
+			return false
+		for animal: Variant in d["livestock"]:
+			if typeof(animal) != TYPE_DICTIONARY:
+				return false
+			if not Game.ANIMALS.has(String((animal as Dictionary).get("kind", ""))):
+				return false
 	return true
 
 

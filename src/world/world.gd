@@ -23,6 +23,7 @@ var craft: CraftPanel
 var guild: GuildPanel
 var notice: NoticePanel
 var inventory: InventoryPanel
+var home: HomePanel
 var weather: WeatherSystem
 
 var _npcs: Dictionary = {}
@@ -51,6 +52,8 @@ func _ready() -> void:
 	_create_ui()
 	_spawn_npcs()
 	_create_stations()
+	_create_gathering_spots()
+	_create_animal_pens()
 	_create_triggers()
 	_spawn_regular_monsters()
 	_spawn_boss()
@@ -123,6 +126,9 @@ func _create_ui() -> void:
 	inventory = InventoryPanel.new()
 	add_child(inventory)
 
+	home = HomePanel.new()
+	add_child(home)
+
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
 	pause_menu.save_requested.connect(_save_game)
@@ -164,6 +170,12 @@ func _create_stations() -> void:
 		"Read the notice board", _open_notice)
 	_add_station(builder.anchors.get("workbench", Vector2.ZERO) + Vector2(0, 12),
 		"Use the workbench", _open_craft)
+	_add_station(builder.anchors.get("kitchen", Vector2.ZERO),
+		"Use the kitchen", _open_kitchen)
+	_add_station(builder.anchors.get("forge", Vector2.ZERO),
+		"Use the forge", _open_forge)
+	_add_station(builder.anchors.get("home_door", Vector2.ZERO),
+		"Enter your house", _open_home)
 
 
 func _add_station(pos: Vector2, prompt: String, cb: Callable) -> void:
@@ -516,10 +528,49 @@ func _open_shop() -> void:
 	shop.open()
 
 
-func _open_craft() -> void:
+func _open_craft(station: String = "workbench") -> void:
 	player.controllable = false
+	craft.station = station
 	craft.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
 	craft.open()
+
+
+func _open_kitchen() -> void:
+	_open_craft("kitchen")
+
+
+func _open_forge() -> void:
+	_open_craft("forge")
+
+
+func _open_home() -> void:
+	player.controllable = false
+	home.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
+	home.open()
+
+
+func _create_gathering_spots() -> void:
+	for i in 4:
+		var spot := FishingSpot.new()
+		spot.spot_id = "pond_%d" % i
+		var at: Vector2 = [Vector2(58, 14.2), Vector2(52.6, 19),
+			Vector2(63.8, 22), Vector2(58, 23.8)][i]
+		spot.position = builder.tile_pos(at.x, at.y)
+		spot.name = "FishingSpot_%d" % i
+		entities.add_child(spot)
+
+
+func _create_animal_pens() -> void:
+	for kind: String in ["coop", "barn"]:
+		var pen := AnimalPen.new()
+		pen.pen_kind = kind
+		pen.name = "Pen_" + kind
+		var anchor: Vector2 = builder.anchors.get(kind, Vector2.ZERO)
+		if anchor == Vector2.ZERO:
+			continue
+		pen.position = anchor + Vector2(0, 8)
+		entities.add_child(pen)
+		pen.setup(kind)
 
 
 func _open_guild() -> void:
@@ -535,7 +586,7 @@ func _open_notice() -> void:
 
 
 func _any_panel_open() -> bool:
-	for panel in [shop, craft, guild, notice, inventory, pause_menu, game_over]:
+	for panel in [shop, craft, guild, notice, inventory, home, pause_menu, game_over]:
 		if panel != null and is_instance_valid(panel) and (panel as Node).is_inside_tree() \
 				and (panel as CanvasLayer).visible:
 			return true
@@ -817,6 +868,46 @@ func _equip_for_shot(weapon: String, armor: String) -> void:
 var _shot_done := false
 
 
+func _prepare_property_shot() -> void:
+	# A lived-in farm makes the interface screenshots readable: crops at
+	# different stages, animals, stock and a day's trade already on the books.
+	Game.coins = 1240
+	Game.house_level = 1
+	Game.farm_expansion = 1
+	Game.buildings = {"coop": true, "barn": true}
+	Game.livestock = [
+		{"id": 1, "kind": "chicken", "fed": true, "ready": true},
+		{"id": 2, "kind": "chicken", "fed": false, "ready": true},
+		{"id": 3, "kind": "cow", "fed": true, "ready": false},
+		{"id": 4, "kind": "goat", "fed": true, "ready": false},
+	]
+	Game.storage = {"wood": 12, "crop_wheat": 8, "compost": 3}
+	Game.inventory = {"crop_rice": 4, "crop_wheat": 6, "egg": 3, "milk": 2,
+		"wood": 9, "seed_tomato": 2, "compost": 2, "firewood": 5,
+		"flour": 3, "crop_potato": 1, "crop_carrot": 1, "crop_onion": 1,
+		"fish": 1, "herb": 3, "crop_pumpkin": 1, "crop_moonbell": 1}
+	Game.ledger_today = {"income": 214, "expenses": 96,
+		"sales": {"sold Rice": 84}, "purchases": {"bought Seed Tomato": 36}}
+	Game.ledger_yesterday = {"income": 168, "expenses": 42, "sales": {}, "purchases": {}}
+	Game.craft_xp = 34
+	VillageMarket.ensure(Game.market)
+	var crops: Array = ["wheat", "tomato", "cabbage", "pumpkin", "rice"]
+	var stages: Array = [3, 2, 2, 1, 0]
+	for i in mini(crops.size(), builder.plots.size()):
+		var plot: FarmPlot = builder.plots[i]
+		plot.tilled = true
+		plot.crop = String(crops[i])
+		plot.stage = int(stages[i])
+		plot.watered = i % 2 == 0
+		plot.fertilizer = "compost" if i == 0 else ""
+		plot.harvest_ready = false
+		plot._save_state()
+		plot._refresh()
+	Game.property_changed.emit()
+	Game.inventory_changed.emit()
+	Game.coins_changed.emit()
+
+
 func _take_screenshot(farm_view: bool = false) -> void:
 	# Watchdog: a screenshot run must never leave a headless window alive.
 	_shot_watchdog()
@@ -883,6 +974,25 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		Game.skill_points = 3
 		inventory.open()
 		await get_tree().create_timer(0.4).timeout
+	elif "--market" in args:
+		_prepare_property_shot()
+		player.global_position = builder.tile_pos(28, 33)
+		shop.open()
+		settle = 0.4
+	elif "--craft" in args:
+		_prepare_property_shot()
+		player.global_position = builder.tile_pos(31, 42)
+		_open_craft("kitchen")
+		settle = 0.4
+	elif "--home" in args:
+		_prepare_property_shot()
+		player.global_position = builder.tile_pos(19, 38)
+		home.open()
+		settle = 0.4
+	elif "--farm" in args:
+		_prepare_property_shot()
+		player.global_position = builder.tile_pos(18.5, 47.2)
+		settle = 0.4
 	elif "--pond" in args:
 		player.global_position = builder.tile_pos(58, 23.5)
 	elif "--guild" in OS.get_cmdline_user_args():
@@ -908,6 +1018,12 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		file = "shot_boss.png"
 	elif "--stats" in args:
 		file = "shot_stats.png"
+	elif "--market" in args:
+		file = "shot_market.png"
+	elif "--home" in args:
+		file = "shot_home.png"
+	elif "--craft" in args:
+		file = "shot_craft.png"
 	var path := ProjectSettings.globalize_path("res://.tools/" + file)
 	img.save_png(path)
 	print("SCREENSHOT ", path, " at ", player.global_position)

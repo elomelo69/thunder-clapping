@@ -397,7 +397,105 @@ with the starting attributes. `SAVE_VERSION` stays at 2.
 - Not verified: a hand-played pass through parries, combos, the bow, monster pursuit and the boss
   fight; audio feel; controller input; and live difficulty tuning.
 
-## 12. Repository state
+## 12. Phase 5 — advanced farming, crafting and economy
+
+### Crop data and growth
+
+`ItemDB.CROPS` is the single source of truth for the nine crops: rice, wheat, potato, carrot,
+tomato, cabbage, onion, pumpkin and moonbell. Each entry stores stage count (3–4), seconds per
+stage (12–24), seed price, base sell value and the seasons it tolerates. `Game.crop_growth_rate()`
+multiplies a base rate by season (1.15 in season, 0.55 out), weather (clear 1.06, rain 0.92, fog
+0.82, storm 0.70), soil (`0.78 + soil * 0.25`), compost (1.25), irrigation (1.15) and Green Thumb
+(1.10); the Manor greenhouse raises an out-of-season crop back to at least 1.0. A 180-second day is
+grouped into eight-day seasons, so a crop planted at the wrong time still grows, just slowly enough
+to matter. The HUD shows the season and day.
+
+Harvest quality is a clamped score built from soil, compost, season/greenhouse, hoe tier, Green
+Thumb and a random 0.3, minus 0.1 in storms. Below 0.45 is the plain crop, 0.45–0.78 is Fine, and
+0.78+ is Prime. Grades are separate item ids (`crop_wheat`, `crop_wheat_fine`,
+`crop_wheat_prime`), which keeps the existing inventory, shop, recipe and save code unchanged while
+still letting quality carry a real price and order premium. `farm_plot.gd` owns the visual stage,
+growth bar, fertilizer sprite and the expansion lock; plots now persist soil and fertilizer as
+optional fields.
+
+### Land and tools
+
+The field keeps its original 14 plots and adds 14 southern plots (rows 48/49) for 450 coins, gated
+by `Game.farm_expansion`. Locked plots are visible but report "Land not cleared" instead of
+accepting a seed. `Game.TOOL_TIERS` defines hoe, axe, pickaxe, fishing and watering-can ladders;
+`tool_power()` feeds both resource-node damage and crop quality. Iron and steel tools are forge
+recipes, so the crafting loop is what unlocks the faster farming and gathering loop.
+
+### Gathering, foraging and fishing
+
+`ResourceNode` now supports trees, rocks, fibre bushes and herb patches, each with node health, a
+respawn timer (95/75/45/38 s), a tool requirement and a base/fine drop pair. Tool tier adds damage
+and raises the fine-material chance; a depleted node hides its art and collision until it regrows.
+Foraging herbs is a new no-tool node that also supplies the kitchen. `FishingSpot` adds four pond
+interaction points with a per-weather catch table, a rod-tier upgrade roll, a short cooldown and a
+"Cast line" prompt. Chopping, mining, fishing and foraging all play a swing plus their own SFX.
+
+### Crafting and production
+
+There are 30 recipes, split across three station ids: `workbench` (17), `kitchen` (5) and `forge`
+(8). Recipes carry a crafting-level gate; crafting XP is awarded per craft and levels up through a
+simple threshold, and the kitchen/forge panels show the current level and progress. The conversion
+chain is deliberate: logs → firewood/planks, wheat → flour, compost from fibre and soil, feed from
+wheat and fibre, then bread/stew/soup/pie/tea from crops, fish and flour. The forge consumes ore and
+ingots for the tool ladder, iron armour and the steel weapons. Every craft validates station,
+level, materials and output space before mutating state, so a failed craft cannot eat ingredients.
+
+### Village economy
+
+`VillageMarket` is a pure-data helper (no nodes), which is why the economy can be tested headlessly.
+Rafi's stock is a per-item ceiling, refilled each day by 60% of the missing amount so a buying spree
+leaves the stall thin. Supply/demand "heat" is capped at −0.35…+0.45, moves +0.018 per item bought
+and −0.028 per item sold, and halves each day; it raises buy prices by the full heat and lowers sell
+prices by 70% of it. Two daily orders are seeded from the day number, pay 1.55× base value and ask
+for crops, fish, animal goods or crafted food, which gives quality grades and the kitchen a market.
+Buying checks stock and coins, selling checks inventory, and every trade records income or expense
+in the ledger shown in the home panel. The existing supply contract still runs alongside them.
+
+### Property and livestock
+
+`HOUSES` defines Camp, Cottage (350), Farmhouse (900) and Manor (1800) with 30/60/100/160 storage;
+the Manor also enables the greenhouse. `Game.deposit_item`/`withdraw_item` enforce capacity and
+never create or duplicate stacks, and the home panel exposes per-item Store/Take buttons. The south
+field, coop (260) and barn (480) are one-time purchases. Chickens (90, coop, cap 4), cows (320,
+barn, cap 2) and goats (240, barn, cap 3) are stored as `{id, kind, fed, ready}` dictionaries;
+`feed_animals()` consumes one feed per hungry animal, `_tick_livestock()` turns "fed" into "ready"
+at midnight, and `collect_animal_produce()` moves eggs, milk or cheese into the satchel. `AnimalPen`
+rebuilds its sprites from that list, so the pens and the save cannot drift apart.
+
+### Interfaces
+
+`home_panel.gd` is new: house upgrade, land, buildings, livestock buy/feed/collect, storage and
+today/yesterday books. `shop_panel.gd` shows stock, buy and sell prices, held counts and affordable
+quantities; buy/sell buttons disable correctly and every action re-reads the market. `craft_panel.gd`
+shows station, level, XP to next level, ingredient counts in red/green and unlock text for gated
+recipes. `inventory_panel.gd` groups items by category and shows values and equipment actions. The
+HUD now includes the season; the farm prompt/growth bar reports the crop's next stage.
+
+### Save compatibility and verification
+
+`SAVE_VERSION` remains 2. New fields (soil, fertilizer, storage, livestock, market stock/heat,
+ledger, orders, house level, farm expansion, buildings, craft XP) are written on save and treated
+as optional on load, so pre-Phase-5 saves still open with defaults. Validation rejects negative
+stacks, negative coins, unknown house levels and malformed livestock entries; a corrupt primary
+still falls back to the backup before anything is rotated.
+
+- **630 checks, 0 failures** (was 300): 171 Phase 5 checks, 14 input-driven combat checks and
+  updated world/content counts. Details are in `TEST_REPORT.md`.
+- Headless boot for 180 frames, the full suite, import and the `--shot --market/--home/--craft/
+  --farm` captures all completed; the four new frames are in `docs/screenshots/`.
+- The captures are direct viewport screenshots of a prepared demo state (coins, crops, animals and
+  ledger), not mock-ups, and were inspected for clipped text and missing sprites; the kitchen and
+  home layouts were adjusted after that inspection.
+- Not verified: a hand-played multi-season farm, the feel of the economy's difficulty curve, audio
+  mixing of the new SFX, controller input, and long-run balance. The automated farming-to-market
+  cycle proves the arithmetic and state transitions, not that the pacing is fun.
+
+## 13. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

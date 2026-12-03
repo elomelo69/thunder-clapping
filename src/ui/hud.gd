@@ -190,7 +190,7 @@ func _bar_wrap(size: Vector2, bg: Color, fill: Color) -> Dictionary:
 
 
 func _process(delta: float) -> void:
-	_clock_label.text = "Day %d  %s" % [Game.day, Game.clock_text()]
+	_clock_label.text = "Day %d  %s  %s" % [Game.day, Game.clock_text(), Game.season_name()]
 	_weather_label.text = Game.weather.capitalize()
 	if _player != null and is_instance_valid(_player):
 		_st_fill.size.x = 126.0 * clampf(_player.stamina / maxf(1.0, Game.stamina_max()), 0.0, 1.0)

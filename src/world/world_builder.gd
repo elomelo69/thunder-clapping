@@ -64,9 +64,11 @@ func build(ground_layer: TileMapLayer, overlay_layer: TileMapLayer, entity_root:
 	_build_borders()
 	_place_landmarks()
 	_build_farm()
+	_reserve_pens()
 	_decorate_village()
 	_decorate_pond()
 	_scatter_vegetation()
+	_clear_reserved()
 	_block_spawn_clearings()
 
 
@@ -399,6 +401,11 @@ func _place_landmarks() -> void:
 	anchors["board"] = tile_pos(25, 36) + Vector2(0, -18)
 	add_prop("workbench", 21, 39)
 	anchors["workbench"] = tile_pos(21, 39) + Vector2(0, -10)
+	add_prop("kitchen", 31, 41)
+	anchors["kitchen"] = tile_pos(31, 41) + Vector2(0, -12)
+	add_prop("forge", 37, 41)
+	anchors["forge"] = tile_pos(37, 41) + Vector2(0, -12)
+	anchors["home_door"] = tile_pos(19.6, 37.2)
 	add_prop("well", 25.6, 32.6)
 	add_prop("campfire", 35, 34)
 	add_prop("banner", 31, 22)
@@ -476,17 +483,21 @@ func _decorate_pond() -> void:
 
 
 func _build_farm() -> void:
-	for y in [45, 46]:
+	# Two fields: the original fourteen plots and the southern field bought
+	# from the house. Locked plots stay visible so expansion reads as progress.
+	for row_data: Array in [[45, 0], [46, 0], [48, 1], [49, 1]]:
 		for x in range(14, 21):
 			var plot := PLOT_SCENE.instantiate() as FarmPlot
 			if plot == null:
 				continue
-			plot.name = "Plot_%d_%d" % [x, y]
-			plot.position = tile_pos(x, y)
+			var row_y := int(row_data[0])
+			plot.name = "Plot_%d_%d" % [x, row_y]
+			plot.expansion = int(row_data[1])
+			plot.position = tile_pos(x, row_y)
 			entities.add_child(plot)
-			plot.setup("%d_%d" % [x, y])
+			plot.setup("%d_%d" % [x, row_y])
 			plots.append(plot)
-			blocked[_idx(x, y)] = 1
+			blocked[_idx(x, row_y)] = 1
 
 
 func _scatter_vegetation() -> void:
@@ -500,7 +511,7 @@ func _scatter_vegetation() -> void:
 				continue
 			var in_village := x >= 18 and x <= 40 and y >= 26 and y <= 42
 			var in_guild_yard := x >= 28 and x <= 41 and y >= 16 and y <= 27
-			var in_farm := x >= 12 and x <= 22 and y >= 43 and y <= 48
+			var in_farm := x >= 10 and x <= 24 and y >= 43 and y <= 50
 			var near_start := Vector2(x, y).distance_to(Vector2(69, 45)) < 4.5
 			# Keep the pond shore open so the water reads instead of vanishing
 			# behind a wall of canopies.
@@ -523,6 +534,8 @@ func _scatter_vegetation() -> void:
 					_add_tree(x, y)
 				elif roll < 0.32:
 					add_prop("bush", x, y, rng.randi_range(0, 3))
+				elif roll < 0.35:
+					_add_herb(x, y)
 				elif roll < 0.40:
 					add_prop("fern", x, y, rng.randi_range(0, 3), false)
 				elif roll < 0.47:
@@ -569,6 +582,45 @@ func _add_tree(x: int, y: int) -> void:
 		for dx in range(-2, 3):
 			if in_bounds(x + dx, y + dy):
 				blocked[_idx(x + dx, y + dy)] = 1
+
+
+func _add_herb(x: int, y: int) -> void:
+	if blocked[_idx(x, y)] == 1:
+		return
+	var node := RESOURCE_SCENE.instantiate() as ResourceNode
+	if node == null:
+		return
+	node.setup(ResourceNode.Kind.HERB, rng.randi_range(0, 1))
+	node.position = tile_pos(x, y)
+	node.name = "Herb_%d_%d" % [x, y]
+	entities.add_child(node)
+	blocked[_idx(x, y)] = 1
+
+
+func _reserve_pens() -> void:
+	# Coop, barn and the fishing shore are reserved while the vegetation
+	# scatters, then cleared so the player can walk up and interact.
+	for pen: Array in [["coop", 23.0, 45.0], ["barn", 23.0, 48.0]]:
+		anchors[String(pen[0])] = tile_pos(float(pen[1]), float(pen[2]))
+	for spot: Vector2 in [Vector2(23, 45), Vector2(23, 48), Vector2(58, 14),
+			Vector2(52.6, 19), Vector2(63.8, 22), Vector2(58, 23.8)]:
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var xx := int(spot.x) + dx
+				var yy := int(spot.y) + dy
+				if in_bounds(xx, yy):
+					blocked[_idx(xx, yy)] = 1
+
+
+func _clear_reserved() -> void:
+	for spot: Vector2 in [Vector2(23, 45), Vector2(23, 48), Vector2(58, 14),
+			Vector2(52.6, 19), Vector2(63.8, 22), Vector2(58, 23.8)]:
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var xx := int(spot.x) + dx
+				var yy := int(spot.y) + dy
+				if in_bounds(xx, yy):
+					blocked[_idx(xx, yy)] = 0
 
 
 func _block_spawn_clearings() -> void:

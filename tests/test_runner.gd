@@ -62,6 +62,10 @@ func _run() -> void:
 	_test_expansion()
 	_stage = "phase4"
 	await _test_phase4()
+	_stage = "combat_input"
+	await _test_combat_input()
+	_stage = "phase5"
+	await _test_phase5()
 	_stage = "world"
 	await _test_world()
 
@@ -107,8 +111,8 @@ func _test_game_state() -> void:
 func _test_content_data() -> void:
 	for crop_id: String in ItemDB.CROPS.keys():
 		var crop: Dictionary = ItemDB.CROPS[crop_id]
-		check(ItemDB.ITEMS.has(String(crop["seed"])), "%s seed exists" % crop_id)
-		check(ItemDB.ITEMS.has(String(crop["yield"])), "%s yield item exists" % crop_id)
+		check(ItemDB.ITEMS.has("seed_%s" % crop_id), "%s seed exists" % crop_id)
+		check(ItemDB.ITEMS.has("crop_%s" % crop_id), "%s yield item exists" % crop_id)
 		check(int(crop["stages"]) >= 3, "%s has growth stages" % crop_id)
 	for recipe: Dictionary in ItemDB.RECIPES:
 		check(ItemDB.ITEMS.has(String(recipe["id"])), "recipe output exists")
@@ -205,7 +209,9 @@ func _test_farming() -> void:
 	plot.harvest_ready = true
 	plot._refresh()
 	plot._on_used(null)
-	check(Game.item_count("crop_carrot") >= 1, "harvest yields carrots")
+	var carrots := Game.item_count("crop_carrot") + Game.item_count("crop_carrot_fine") \
+		+ Game.item_count("crop_carrot_prime")
+	check(carrots >= 1, "harvest yields carrots")
 	check(plot.crop == "", "plot is cleared after harvest")
 	check(int(Game.flags.get("harvests", 0)) >= 1, "harvest flag increments")
 
@@ -644,6 +650,470 @@ func _test_phase4() -> void:
 	Game.start_new_run()
 
 
+func _test_combat_input() -> void:
+	# Input-driven regressions: the same actions a player presses, not internal
+	# helpers. This catches bindings and state transitions that direct calls miss.
+	Game.start_new_run()
+	Game.equipment = {"weapon": "", "armor": ""}
+	var scene := Node2D.new()
+	add_child(scene)
+	var player: Player = (preload("res://src/actors/player.tscn") as PackedScene).instantiate()
+	player.position = Vector2(120, 120)
+	scene.add_child(player)
+	await get_tree().physics_frame
+	player.controllable = true
+	player.state = Player.State.IDLE
+	player.stamina = Game.stamina_max()
+
+	Input.action_press("light_attack")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("light_attack")
+	check(player.state == Player.State.ATTACK, "pressing J starts a light attack")
+	var guard := 0
+	while player.state == Player.State.ATTACK and guard < 60:
+		await get_tree().physics_frame
+		guard += 1
+	check(player._combo_timer > 0.0, "the first light attack opens the combo window")
+	check(player._attack_index == 0, "the first swing is combo step one")
+
+	player.stamina = Game.stamina_max()
+	Input.action_press("light_attack")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("light_attack")
+	check(player.state == Player.State.ATTACK, "a second press attacks again")
+	check(player._attack_index == 1, "the second press chains into combo step two")
+	guard = 0
+	while player.state == Player.State.ATTACK and guard < 60:
+		await get_tree().physics_frame
+		guard += 1
+
+	player.invulnerable = 0.0
+	player.state = Player.State.IDLE
+	player.stamina = Game.stamina_max()
+	Input.action_press("block")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(player.state == Player.State.BLOCK, "holding L raises the guard")
+	var parries := [0]
+	player.parried.connect(func() -> void: parries[0] += 1)
+	player.facing = Vector2.RIGHT
+	player.block_time = 0.05
+	var hp := player.health
+	player.receive_hit(30.0, player.global_position + Vector2(20, 0), 0.0, false)
+	check(parries[0] == 1, "a fresh guard input parries the hit")
+	check(player.health == hp, "the parried hit deals no damage")
+	Input.action_release("block")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	check(player.state != Player.State.BLOCK, "releasing L drops the guard")
+
+	# Bow: an input-driven shot must produce a real projectile.
+	Game.add_item("bow", 1)
+	Game.equip_item("bow")
+	player.state = Player.State.IDLE
+	player.stamina = Game.stamina_max()
+	Input.action_press("light_attack")
+	var arrows := 0
+	for i in 30:
+		await get_tree().physics_frame
+		for child in scene.get_children():
+			if child is ArrowProjectile:
+				arrows += 1
+				child.queue_free()
+	Input.action_release("light_attack")
+	check(arrows >= 1, "an equipped bow fires an arrow from attack input")
+
+	# Boss phases react to real damage, and the telegraph exists for reactions.
+	var boss: Enemy = (preload("res://src/actors/enemy.tscn") as PackedScene).instantiate()
+	boss.configure("boss")
+	boss.position = Vector2(420, 120)
+	scene.add_child(boss)
+	await get_tree().physics_frame
+	check(boss.phase == 1, "Gorehorn starts in phase one")
+	boss.health = boss.max_health * 0.5
+	boss._update_boss_phase()
+	check(boss.phase == 2, "damage drives Gorehorn into phase two")
+	boss.health = boss.max_health * 0.18
+	boss._update_boss_phase()
+	check(boss.phase == 3, "damage drives Gorehorn into phase three")
+	check(boss._telegraph != null, "the boss keeps its attack telegraph")
+
+	for action: String in ["light_attack", "heavy_attack", "block", "dodge",
+			"move_left", "move_right", "move_up", "move_down", "sprint"]:
+		Input.action_release(action)
+	await get_tree().process_frame
+	scene.queue_free()
+	await get_tree().process_frame
+
+
+func _test_phase5() -> void:
+	Game.start_new_run()
+	check(ItemDB.CROPS.size() == 9, "nine crops are defined")
+	for crop_id: String in ItemDB.CROPS:
+		var crop: Dictionary = ItemDB.CROPS[crop_id]
+		check(ItemDB.ITEMS.has("seed_%s" % crop_id), "%s seeds exist" % crop_id)
+		check(ItemDB.ITEMS.has("crop_%s_prime" % crop_id), "%s has a prime grade" % crop_id)
+		check(not (crop["seasons"] as Array).is_empty(), "%s has a growing season" % crop_id)
+
+	# Calendar and season gating.
+	Game.day = 1
+	check(Game.season() == "spring", "day 1 is spring")
+	Game.day = 9
+	check(Game.season() == "summer", "day 9 is summer")
+	Game.day = 17
+	check(Game.season() == "autumn", "day 17 is autumn")
+	Game.day = 25
+	check(Game.season() == "winter", "day 25 is winter")
+	Game.day = 33
+	check(Game.season() == "spring", "the seasons wrap into a new year")
+	check(Game.season_day() == 1, "season day counts within the block")
+
+	Game.day = 1
+	Game.weather = "clear"
+	Game.house_level = 0
+	Game.flags.erase("irrigation")
+	var wheat_rate := Game.crop_growth_rate("wheat", 1.0, false)
+	var pumpkin_rate := Game.crop_growth_rate("pumpkin", 1.0, false)
+	check(Game.crop_in_season("wheat"), "wheat is in season in spring")
+	check(not Game.crop_in_season("pumpkin"), "pumpkin is out of season in spring")
+	check(wheat_rate > pumpkin_rate, "an in-season crop grows faster")
+	check(Game.crop_growth_rate("wheat", 1.0, true) > wheat_rate,
+		"compost speeds growth")
+	Game.flags["irrigation"] = true
+	check(Game.crop_growth_rate("wheat", 1.0, false) > wheat_rate,
+		"irrigation speeds growth")
+	Game.flags.erase("irrigation")
+	Game.weather = "storm"
+	check(Game.crop_growth_rate("wheat", 1.0, false) < wheat_rate,
+		"storms slow growth")
+	Game.weather = "clear"
+	Game.house_level = 3
+	check(Game.crop_growth_rate("pumpkin", 1.0, false) >= 1.0,
+		"the greenhouse removes the off-season penalty")
+	Game.house_level = 0
+
+	# Crop quality grades.
+	check(Game.crop_quality_item("wheat", 0.9) == "crop_wheat_prime",
+		"a high quality score yields prime crops")
+	check(Game.crop_quality_item("wheat", 0.5) == "crop_wheat_fine",
+		"a middle score yields fine crops")
+	check(Game.crop_quality_item("wheat", 0.1) == "crop_wheat",
+		"a low score yields ordinary crops")
+	check(String(ItemDB.display_name("crop_wheat_prime")).begins_with("Prime"),
+		"prime crops have their own name")
+	check(ItemDB.sell_price("crop_wheat_prime") > ItemDB.sell_price("crop_wheat"),
+		"prime crops sell for more")
+	check(ItemDB.buy_price("seed_wheat") > 0, "seeds have a purchase price")
+
+	# Full plot loop: locked -> till -> plant -> water -> fertilize -> harvest.
+	var scene := Node2D.new()
+	add_child(scene)
+	var plot: FarmPlot = (preload("res://src/world/farm_plot.tscn") as PackedScene).instantiate() as FarmPlot
+	plot.expansion = 1
+	plot.plot_id = "p5_plot"
+	scene.add_child(plot)
+	plot.setup("p5_plot")
+	Game.add_item("hoe", 1)
+	Game.add_item("water", 1)
+	Game.add_item("seed_wheat", 1)
+	Game.add_item("compost", 1)
+	plot._on_used(null)
+	check(not plot.tilled, "a locked plot cannot be tilled")
+	check(plot._build_prompt().contains("locked"), "locked plots explain themselves")
+	Game.farm_expansion = 1
+	check(plot.unlocked(), "buying the field unlocks its plots")
+	plot._on_used(null)
+	check(plot.tilled, "the hoe tills a purchased plot")
+	plot._on_used(null)
+	check(plot.crop == "wheat", "the first seed plants wheat")
+	plot._on_used(null)
+	check(plot.watered, "watering starts growth")
+	plot._on_used(null)
+	check(plot.fertilizer == "compost", "compost fertilizes a growing crop")
+	check(plot.soil > 1.0, "compost raises soil quality")
+	check(Game.item_count("compost") == 0, "fertilizer is consumed")
+	check(plot._progress() >= 0.0 and plot._progress() <= 1.0, "growth progress is bounded")
+	plot.stage = int(ItemDB.CROPS["wheat"]["stages"]) - 1
+	plot.growth = plot._stage_time()
+	plot.watered = true
+	plot._process(plot._stage_time())
+	check(plot.harvest_ready, "a mature crop becomes harvestable")
+	var wheat_before := Game.item_count("crop_wheat") + Game.item_count("crop_wheat_fine") \
+		+ Game.item_count("crop_wheat_prime")
+	plot._on_used(null)
+	var wheat_after := Game.item_count("crop_wheat") + Game.item_count("crop_wheat_fine") \
+		+ Game.item_count("crop_wheat_prime")
+	check(wheat_after > wheat_before, "harvesting yields graded wheat")
+	check(plot.crop == "", "the plot clears after harvest")
+	check(int(Game.flags.get("harvests", 0)) >= 1, "harvests are recorded")
+
+	# Rain waters a plot without the watering can.
+	Game.weather = "rain"
+	plot.crop = "rice"
+	plot.watered = false
+	plot.harvest_ready = false
+	plot._process(0.1)
+	check(plot.watered, "rain waters crops automatically")
+	Game.weather = "clear"
+
+	# Gathering: tool tiers, quality and regeneration.
+	Game.add_item("axe", 1)
+	var tree: ResourceNode = (preload("res://src/world/resource_node.tscn") as PackedScene).instantiate() as ResourceNode
+	tree.setup(ResourceNode.Kind.TREE, 0)
+	tree.position = Vector2(40, 40)
+	scene.add_child(tree)
+	var wood_before := Game.item_count("wood")
+	for i in 5:
+		tree.interact(null)
+	check(tree.depleted, "chopping a tree depletes it")
+	check(Game.item_count("wood") >= wood_before + 3, "trees yield wood")
+	tree.respawn_left = 0.0
+	tree._process(0.1)
+	check(not tree.depleted, "trees regenerate after their timer")
+
+	var rock: ResourceNode = (preload("res://src/world/resource_node.tscn") as PackedScene).instantiate() as ResourceNode
+	rock.setup(ResourceNode.Kind.ROCK, 0)
+	rock.position = Vector2(70, 40)
+	scene.add_child(rock)
+	var stone_before := Game.item_count("stone")
+	rock.interact(null)
+	check(Game.item_count("stone") == stone_before, "rock needs a pickaxe")
+	Game.add_item("pickaxe", 1)
+	for i in 4:
+		rock.interact(null)
+	check(Game.item_count("stone") > stone_before, "a pickaxe mines stone")
+	check(rock.depleted, "mining depletes the rock")
+
+	var herb: ResourceNode = (preload("res://src/world/resource_node.tscn") as PackedScene).instantiate() as ResourceNode
+	herb.setup(ResourceNode.Kind.HERB, 0)
+	herb.position = Vector2(100, 40)
+	scene.add_child(herb)
+	var herb_before := Game.item_count("herb")
+	herb.interact(null)
+	check(Game.item_count("herb") > herb_before, "foraging yields herbs")
+
+	var spot := FishingSpot.new()
+	spot.position = Vector2(130, 40)
+	scene.add_child(spot)
+	check(spot.get_prompt(null).contains("rod"), "fishing needs a rod")
+	var fish_before := Game.item_count("fish") + Game.item_count("carp") \
+		+ Game.item_count("trout")
+	Game.add_item("fine_rod", 1)
+	spot.interact(null)
+	var fish_after := Game.item_count("fish") + Game.item_count("carp") \
+		+ Game.item_count("trout")
+	check(fish_after > fish_before, "casting lands a fish")
+	check(spot.cooldown > 0.0, "a fishing spot rests between casts")
+
+	# Crafting: transactions, stations and level gates.
+	Game.start_new_run()
+	Game.add_item("wood", 30)
+	Game.add_item("stone", 12)
+	Game.add_item("ore", 12)
+	Game.add_item("fiber", 12)
+	Game.add_item("crop_wheat", 8)
+	Game.add_item("crop_potato", 2)
+	Game.add_item("crop_carrot", 2)
+	Game.add_item("crop_onion", 2)
+	Game.add_item("crop_pumpkin", 1)
+	Game.add_item("crop_moonbell", 1)
+	Game.add_item("crop_cabbage", 2)
+	Game.add_item("herb", 3)
+	Game.add_item("fish", 1)
+	Game.add_item("egg", 1)
+	Game.add_item("firewood", 2)
+	Game.add_item("mushroom", 2)
+	Game.add_item("flour", 4)
+	Game.add_item("ingot", 4)
+	Game.add_item("plank", 2)
+	check(Game.craft_level() == 1, "crafting starts at level one")
+	check(not Game.can_craft(ItemDB.recipe_by_id("war_axe")),
+		"advanced recipes are gated by crafting level")
+	var wood_now := Game.item_count("wood")
+	check(Game.craft("firewood") == 3, "logs split into firewood")
+	check(Game.item_count("wood") == wood_now - 1, "the recipe consumes its log")
+	check(Game.craft_xp > 0, "crafting grants crafting xp")
+	check(Game.craft("missing_recipe") == 0, "unknown recipes do nothing")
+	var flour_before := Game.item_count("flour")
+	check(Game.craft("flour") == 1, "wheat mills into flour")
+	check(Game.item_count("flour") == flour_before + 1, "flour enters the satchel")
+	var ingot_before := Game.item_count("ingot")
+	check(Game.craft("ingot") == 1, "the forge smelts an ingot")
+	check(Game.item_count("ingot") == ingot_before + 1, "the ingot is added")
+	check(Game.craft("bread") == 2, "the kitchen bakes bread")
+	check(Game.craft("stew") == 1, "the kitchen cooks stew")
+	check(Game.item_count("crop_potato") == 1, "cooking consumes its crops")
+	Game.craft_xp = 200
+	check(Game.craft_level() >= 4, "crafting xp raises the level")
+	Game.add_item("plank", 2)
+	check(Game.craft("steel_sword") == 1, "a high level unlocks the steel sword")
+	var ore_before := Game.item_count("ore")
+	check(Game.craft("steel_sword") == 0, "a recipe without materials does nothing")
+	check(Game.item_count("ore") == ore_before, "a failed craft consumes nothing")
+	check(Game.craft("firewood", 5) == 15, "recipes can be batched")
+
+	# Market: stock, demand, ledger, atomic trades and daily orders.
+	Game.start_new_run()
+	Game.coins = 300
+	var stock := Game.market_stock("seed_rice")
+	var price := Game.market_price_buy("seed_rice")
+	check(price > 0, "seeds have a market price")
+	check(Game.buy_item("seed_rice", 1), "buying a seed succeeds")
+	check(Game.coins == 300 - price, "buying spends the listed price")
+	check(Game.market_stock("seed_rice") == stock - 1, "buying reduces merchant stock")
+	check(Game.item_count("seed_rice") == 1, "bought goods enter the satchel")
+	check(Game.ledger_expenses() == price, "purchases appear in the ledger")
+	var coins_after := Game.coins
+	check(not Game.buy_item("seed_rice", 999), "buying beyond stock fails")
+	check(Game.coins == coins_after, "a failed purchase spends nothing")
+	Game.coins = 0
+	check(not Game.buy_item("potion", 1), "buying without coins fails")
+	Game.coins = 500
+	Game.add_item("crop_wheat", 4)
+	var sell_price := Game.market_price_sell("crop_wheat")
+	check(sell_price > 0, "crops have a sell price")
+	check(Game.sell_item("crop_wheat", 2), "selling crops succeeds")
+	check(Game.coins == 500 + sell_price * 2, "selling pays the listed price")
+	check(Game.item_count("crop_wheat") == 2, "selling removes the goods")
+	check(Game.ledger_income() == sell_price * 2, "sales appear in the ledger")
+	check(not Game.sell_item("crop_wheat", 9), "selling more than held fails")
+	check(not Game.sell_item("crop_wheat", 0), "zero-quantity sales are rejected")
+	var price_high := Game.market_price_sell("crop_wheat")
+	Game.add_item("crop_wheat", 30)
+	Game.sell_item("crop_wheat", 10)
+	check(Game.market_price_sell("crop_wheat") < price_high,
+		"flooding the stall lowers the price")
+	Game.coins = 1000
+	var buy_unit := Game.market_price_buy("wood")
+	check(Game.buy_item("wood", 1), "wood can be bought")
+	var sell_unit := Game.market_price_sell("wood")
+	check(sell_unit < buy_unit, "the buy/sell spread prevents free money")
+	var coins_trade := Game.coins
+	check(Game.sell_item("wood", 1), "the same wood can be sold back")
+	check(Game.coins < coins_trade + buy_unit, "selling back cannot print coins")
+
+	check(Game.daily_orders.size() == 2, "two daily orders are posted")
+	var order: Dictionary = Game.daily_orders[0]
+	check(String(order["id"]) != "", "daily orders have ids")
+	Game.add_item(String(order["item"]), int(order["amount"]))
+	var order_coins := Game.coins
+	check(Game.fulfil_order(String(order["id"])), "a daily order can be delivered")
+	check(Game.coins > order_coins, "delivering an order pays coins")
+	check(not Game.fulfil_order(String(order["id"])), "an order cannot be delivered twice")
+	var income_before := Game.ledger_income()
+	Game._advance_day()
+	check(Game.ledger_today["income"] == 0, "the daily ledger resets at midnight")
+	check(Game.yesterday_income() == income_before, "yesterday keeps the day's totals")
+	check(Game.daily_orders.size() == 2, "new daily orders arrive with the day")
+	check(Game.market_stock("seed_rice") > 0, "the merchant restocks")
+	check(Game.weather in ["clear", "rain", "storm", "fog"], "weather stays well-formed")
+
+	# Property, storage and livestock.
+	Game.start_new_run()
+	Game.coins = 12000
+	var exp_before := Game.ledger_expenses()
+	check(Game.upgrade_house(), "the house can be upgraded")
+	check(Game.house_level == 1, "the house reaches level one")
+	check(Game.storage_capacity() == 60, "the cottage holds sixty units")
+	check(Game.ledger_expenses() > exp_before, "property purchases enter the ledger")
+	Game.add_item("wood", 80)
+	check(Game.deposit_item("wood", 50), "goods can be stored")
+	check(Game.storage_count("wood") == 50, "storage tracks the stack")
+	check(not Game.deposit_item("wood", 20), "storage refuses overflow")
+	check(Game.item_count("wood") == 30, "a refused deposit keeps the satchel intact")
+	check(Game.withdraw_item("wood", 10), "goods can be withdrawn")
+	check(Game.item_count("wood") == 40, "withdrawals return to the satchel")
+	check(not Game.withdraw_item("wood", 999), "over-withdrawing fails")
+
+	check(Game.buy_farmland(), "the south field can be bought")
+	check(Game.farm_expansion == 1, "buying the field records it")
+	check(Game.plot_unlocked(1), "the expansion plots unlock")
+	check(not Game.buy_farmland(), "the field cannot be bought twice")
+	check(Game.buy_building("coop"), "a coop can be built")
+	check(Game.buy_animal("chicken"), "a chicken can be bought")
+	check(Game.animal_count("chicken") == 1, "the chicken joins the coop")
+	Game.add_item("feed", 2)
+	check(Game.feed_animals("chicken") == 1, "animals eat feed")
+	check(Game.item_count("feed") == 1, "feeding consumes the feed")
+	Game._advance_day()
+	check(Game.animals_ready("chicken") == 1, "fed chickens produce by morning")
+	check(Game.collect_animal_produce("chicken").has("egg"), "chickens lay eggs")
+	check(Game.item_count("egg") == 1, "eggs enter the satchel")
+	check(Game.buy_building("barn"), "a barn can be built")
+	check(Game.buy_animal("cow"), "a cow can be bought")
+	check(Game.buy_animal("goat"), "a goat can be bought")
+	Game.add_item("feed", 4)
+	Game.feed_animals()
+	Game._advance_day()
+	check(Game.collect_animal_produce("cow").has("milk"), "cows give milk")
+	check(Game.collect_animal_produce("goat").has("cheese"), "goats give cheese")
+	for i in 4:
+		Game.buy_animal("chicken")
+	check(Game.animal_count("chicken") == 4, "the coop fills to capacity")
+	check(not Game.buy_animal("chicken"), "the coop refuses over-capacity")
+	check(Game.upgrade_house(), "the farmhouse upgrade succeeds")
+	check(Game.upgrade_house(), "the manor upgrade succeeds")
+	check(Game.greenhouse(), "the manor adds a greenhouse")
+	Game.day = 1
+	Game.weather = "clear"
+	check(Game.crop_growth_rate("pumpkin", 1.0, false) >= 1.0,
+		"greenhouse crops ignore winter and off-season")
+
+	# Save compatibility for every new field.
+	var path := "user://test_phase5_save.json"
+	SaveManager.delete_save(path)
+	Game.farm["5_5"] = {"crop": "wheat", "stage": 2, "watered": true, "ready": false,
+		"growth": 3.0, "soil": 1.2, "fertilizer": "compost"}
+	Game.storage["wood"] = 12
+	Game.craft_xp = 45
+	check(SaveManager.save_game(Vector2(7, 8), path), "phase 5 save writes")
+	Game.house_level = 0
+	Game.storage.clear()
+	Game.livestock.clear()
+	Game.craft_xp = 0
+	check(SaveManager.load_game(path), "phase 5 save loads")
+	check(Game.house_level == 3, "house level round-trips")
+	check(Game.storage_count("wood") == 12, "storage round-trips")
+	check(Game.craft_xp == 45, "crafting xp round-trips")
+	check(Game.animal_count("chicken") == 4, "livestock round-trips")
+	check(is_equal_approx(float(Game.farm["5_5"]["soil"]), 1.2), "farm plot state round-trips")
+	check(Game.daily_orders.size() == 2, "daily orders round-trip")
+	check(Game.market.has("stock"), "market state round-trips")
+	SaveManager.delete_save(path)
+
+	Game.start_new_run()
+	Game.coins = 50
+	check(SaveManager.save_game(Vector2(1, 1), path), "pre-write for validation")
+	var bad := Game.get_save_data()
+	bad["storage"] = {"wood": -4}
+	_write_text(path, JSON.stringify(bad))
+	check(not SaveManager.load_game(path), "negative storage is rejected")
+	bad = Game.get_save_data()
+	bad["livestock"] = [{"kind": "dragon"}]
+	_write_text(path, JSON.stringify(bad))
+	check(not SaveManager.load_game(path), "unknown livestock is rejected")
+	bad = Game.get_save_data()
+	bad.erase("house_level")
+	bad.erase("storage")
+	bad.erase("livestock")
+	bad.erase("market")
+	bad.erase("ledger_today")
+	bad.erase("daily_orders")
+	bad.erase("craft_xp")
+	_write_text(path, JSON.stringify(bad))
+	check(SaveManager.load_game(path), "a Phase 4 save still loads")
+	check(Game.house_level == 0, "missing property defaults to a camp")
+	check(Game.storage.is_empty(), "missing storage defaults to empty")
+	check(Game.livestock.is_empty(), "missing livestock defaults to none")
+	SaveManager.delete_save(path)
+
+	await get_tree().process_frame
+	scene.queue_free()
+	await get_tree().process_frame
+	Game.start_new_run()
+
 func _write_text(path: String, text: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
@@ -661,8 +1131,13 @@ func _test_world() -> void:
 	await get_tree().process_frame
 	await get_tree().physics_frame
 
-	check(world.builder.plots.size() == 14,
-		"farm field builds 14 plots (got %d)" % world.builder.plots.size())
+	check(world.builder.plots.size() == 28,
+		"farm field builds 28 plots (got %d)" % world.builder.plots.size())
+	var free_plots := 0
+	for plot: FarmPlot in world.builder.plots:
+		if plot.expansion == 0:
+			free_plots += 1
+	check(free_plots == 14, "fourteen starting plots are free")
 	check(world.player != null and is_instance_valid(world.player), "player spawns in the world")
 	check(world.hud != null, "HUD is created")
 	check(world.dialogue != null, "dialogue system is created")
@@ -688,6 +1163,20 @@ func _test_world() -> void:
 	await get_tree().process_frame
 	check(world.shop.visible, "market panel opens")
 	world.shop.close()
+	world.home.open()
+	await get_tree().process_frame
+	check(world.home.visible, "home panel opens")
+	world.home.close()
+	world.craft.station = "kitchen"
+	world.craft.open()
+	await get_tree().process_frame
+	check(world.craft.visible and world.craft.station == "kitchen",
+		"craft panel opens at the kitchen")
+	world.craft.close()
+	check(world.get_tree().get_nodes_in_group("fishing").size() == 4,
+		"four fishing spots line the pond")
+	check(world.get_tree().get_nodes_in_group("animal_pen").size() == 2,
+		"coop and barn pens spawn")
 	world.notice.open()
 	await get_tree().process_frame
 	check(world.notice.visible, "notice board opens")

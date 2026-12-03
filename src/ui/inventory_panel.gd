@@ -1,6 +1,8 @@
 class_name InventoryPanel
 extends ModalPanel
-## Satchel, stats, skills and consumables.
+## Satchel, stats, skills, consumables and item values.
+
+var _notice := ""
 
 
 func _build() -> void:
@@ -17,6 +19,13 @@ func _total_kills() -> int:
 func _equipped_name(slot: String) -> String:
 	var id := String(Game.equipment.get(slot, ""))
 	return ItemDB.display_name(id) if id != "" else "none"
+
+
+func _satchel_value() -> int:
+	var total := 0
+	for id: String in Game.inventory:
+		total += ItemDB.sell_price(id) * Game.item_count(id)
+	return total
 
 
 func _slot_button(slot: String) -> Button:
@@ -52,6 +61,27 @@ func _attribute_blurb(key: String) -> String:
 	return ""
 
 
+func _use_item(id: String) -> void:
+	var item := ItemDB.get_item(id)
+	if String(item.get("kind", "")) != "consumable":
+		return
+	if not Game.remove_item(id, 1):
+		return
+	var heal := float(item.get("heal", 0.0))
+	var stamina := float(item.get("stamina", 0.0))
+	if heal > 0.0:
+		Game.player_health = minf(Game.player_max_health, Game.player_health + heal)
+	var p := get_tree().get_first_node_in_group("player") as Player
+	if p != null:
+		if heal > 0.0:
+			p.heal(heal)
+		if stamina > 0.0:
+			p.stamina = minf(Game.stamina_max(), p.stamina + stamina)
+	Audio.play_sfx("heal", 0.05, 0.8)
+	Game.notify("Used %s" % ItemDB.display_name(id))
+	_refresh()
+
+
 func _refresh() -> void:
 	_clear_content()
 	var stats := HBoxContainer.new()
@@ -67,15 +97,25 @@ func _refresh() -> void:
 	meta.add_theme_constant_override("separation", 12)
 	_content.add_child(meta)
 	meta.add_child(UITheme.label("Guild %s" % Game.rank_name(), 8, UITheme.GOLD))
+	meta.add_child(UITheme.label("%s, day %d" % [Game.season_name(), Game.season_day()],
+		8, UITheme.MUTED))
 	meta.add_child(UITheme.label("Kills %d" % _total_kills(), 8, UITheme.MUTED))
 	meta.add_child(UITheme.label("Deaths %d" % Game.deaths, 8, UITheme.MUTED))
 	_add_row(_content, "Weapon: %s    Armour: %s" % [
 		_equipped_name("weapon"), _equipped_name("armor")], UITheme.INK)
+	_add_row(_content, "Satchel value %d c   Storage %d/%d   Home %s" % [
+		_satchel_value(), Game.storage_used(), Game.storage_capacity(),
+		Game.house_name()], UITheme.MUTED)
+	if _notice != "":
+		_add_row(_content, _notice, UITheme.GREEN)
+		_notice = ""
 
 	var box := _add_scroll()
 	if Game.inventory.is_empty():
 		_add_row(box, "Your satchel is empty.", UITheme.MUTED)
-	for id: String in Game.inventory.keys():
+	var ids: Array = Game.inventory.keys()
+	ids.sort()
+	for id: String in ids:
 		var count := Game.item_count(id)
 		if count <= 0:
 			continue
@@ -87,20 +127,17 @@ func _refresh() -> void:
 		icon.custom_minimum_size = Vector2(18, 18)
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		row.add_child(icon)
-		var info := UITheme.label("%s x%d" % [ItemDB.display_name(id), count], 8)
+		var info := VBoxContainer.new()
+		info.add_theme_constant_override("separation", 0)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
-		if id == "potion":
+		info.add_child(UITheme.label("%s x%d" % [ItemDB.display_name(id), count], 8))
+		var value := ItemDB.sell_price(id)
+		info.add_child(UITheme.label("value %d c each" % value if value > 0
+			else "not sold", 8, UITheme.MUTED))
+		if String(ItemDB.get_item(id).get("kind", "")) == "consumable":
 			var use := UITheme.button("Use", 56)
-			use.pressed.connect(func() -> void:
-				if Game.remove_item("potion", 1):
-					Game.player_health = minf(Game.player_max_health,
-						Game.player_health + float(ItemDB.get_item("potion").get("heal", 40)))
-					var p := get_tree().get_first_node_in_group("player") as Player
-					if p:
-						p.heal(float(ItemDB.get_item("potion").get("heal", 40)))
-					Audio.play_sfx("heal", 0.05, 0.8)
-					_refresh())
+			use.pressed.connect(func() -> void: _use_item(id))
 			row.add_child(use)
 
 	var gear_row := HBoxContainer.new()

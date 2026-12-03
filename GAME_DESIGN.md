@@ -61,10 +61,10 @@ stone, water. Edges are eroded stochastically so paths read as worn rather than 
 ## 4. Core loop
 
 ```
-wake -> chores (water/plant/harvest, chop, mine, gather)
-     -> sell / fulfil supply contract -> coins + XP
-     -> craft better tools -> fight monsters -> guild commission
-     -> rank up -> new region/boss -> repeat with better gear
+wake -> chores (water/plant/fertilize/harvest, feed animals, chop, mine, fish, forage)
+     -> sell / daily orders / supply contract -> coins + XP
+     -> craft tools, food and gear -> upgrade the farm and house
+     -> fight monsters -> guild commission -> rank up -> repeat with better gear
 ```
 
 The **daily supply contract** and the **guild commission board** are the two explicit goal setters.
@@ -73,25 +73,42 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 ## 5. Systems
 
 ### Farming
-- Tools: hoe, watering can (given by Rahima); seeds bought from Rafi.
-- Steps: till → plant → water → grow → harvest. Untended or unwatered crops stall.
-- Growth: 16 s per stage while watered; rice and carrot 4 stages, cabbage 3. The 300-coin
-  irrigation upgrade auto-waters planted crops and doubles growth speed.
-- Harvest yields 1 produce (2 with Green Thumb) and increments the harvest counter, which drives the raid trigger.
-- Plot state (tilled, crop, stage, watered, ready) is serialized with the save.
+- Nine crops: rice, wheat, potato, carrot, tomato, cabbage, onion, pumpkin and moonbell. Each has
+  its own seed price, stage count, season window and base value.
+- Steps: till → plant → water → (compost) → grow → harvest. Unwatered crops stall.
+- Growth is a product of season (in season 1.15×, out 0.55×), weather (clear 1.06×, rain 0.92×,
+  fog 0.82×, storm 0.70×), soil quality, compost (1.25×), irrigation (1.15×), hoe tier and Green
+  Thumb. The Manor greenhouse lifts out-of-season crops back to normal speed.
+- Harvest quality rolls plain / Fine / Prime from soil, compost, season, hoe tier, Green Thumb,
+  weather and luck. Grades are separate items worth more at the stall and in daily orders.
+- The original 14 plots can be doubled with the 450-coin south field. Hoe, can, axe, pickaxe and
+  rod upgrade tiers come from the forge.
+- Harvesting increments the count that drives the goblin raid; plot state, soil and fertilizer are
+  serialized with the save.
 
 ### Gathering and crafting
-- Trees take several axe swings and drop wood; rocks drop stone and occasionally ore; fibre bushes
-  drop fibre. Nodes deplete and respawn after a cooldown.
-- Workbench recipes: Iron Axe (3 wood, 2 stone, 1 ore), Iron Sword (2 wood, 3 stone, 2 ore),
-  Leather Vest (4 fibre, 2 wood), Herbal Tonic (2 fibre, 1 cabbage).
+- Trees, rocks, fibre bushes and herb patches have node health, tool requirements, fine-material
+  odds and respawn timers (95/75/45/38 s). Iron and steel tools break them faster and improve the
+  fine drop chance; herbs feed the kitchen.
+- Four pond fishing spots use a weather-based catch table and a better-rod upgrade roll.
+- 30 recipes across three stations. Workbench: firewood, planks, flour, feed, compost, rods, iron
+  tools, weapons and armour. Kitchen: bread, stew, fish soup, pumpkin pie, moonbell tea. Forge:
+  ingots, iron cuirass, iron pickaxe, steel axe/hoe/sword and the fine rod.
+- Recipes unlock with crafting XP; each craft validates station, level, materials and output space
+  before changing state.
 - Equipment slots for weapon and armour; the sword adds +6 attack, the vest +2 defence, which is
   subtracted from every incoming hit (minimum 1 damage).
 
 ### Economy
-- Coins from selling produce, monster drops and contracts; spent on seeds, potions and materials.
-- Merchant shop uses per-item buy/sell prices from `ItemDB`.
-- Supply contract options: 4 carrots / 3 cabbage / 5 rice / 8 wood, paying 70–110 coins plus XP.
+- Coins come from produce, fish, animal goods, meals, monster drops, daily orders and commissions;
+  they go into seeds, compost, feed, animals, buildings, land, storage upgrades and gear.
+- Rafi's stall has finite stock that refills by 60% of the gap each day. Supply/demand heat raises
+  buy prices and lowers sell prices, then halves overnight, so dumping 30 pumpkins in one day is a
+  bad trade.
+- Two daily orders ask for crops, fish, animal goods or cooked food and pay 1.55× base value; the
+  separate supply contract still pays a flat bonus for a listed good.
+- Every buy and sell is atomic and capacity-checked, and the home ledger records the day's income,
+  expenses and net profit.
 
 ### Combat
 - Real-time, 8-directional. Light and heavy strings with different reach, damage and stamina cost.
@@ -108,10 +125,21 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 - Guild ranks: **F** (0), **E** (150), **D** (400), **C** (800), **B** (1400), **A** (2200), **S**
   (3200) guild XP. Each commission pays guild XP and coins; ranks gate later regions.
 
+### Property and livestock
+- House tiers: Camp (30 storage), Cottage (350 c, 60), Farmhouse (900 c, 100) and Manor (1800 c,
+  160, greenhouse). The chest stores goods to free satchel space.
+- The south field (450 c), chicken coop (260 c) and barn (480 c) are bought from the home panel.
+- Chickens (90 c, 4 per coop) lay eggs, cows (320 c, 2 per barn) give milk and goats (240 c, 3 per
+  barn) give cheese. Each animal must be fed once a day; production appears at midnight and is
+  collected from the pen or the home panel.
+
 ### Time and weather
-- A day lasts 180 s (07:00 start). Night darkens the world via a CanvasModulate and lights from
-  lanterns, the campfire, the market and the guild.
-- Weather cycles clear / rain / storm with rain particles, darker tint and looping ambience.
+- A day lasts 180 s (07:00 start); eight days make a season, and the season changes crop viability,
+  growth speed and quality.
+- Night darkens the world via a CanvasModulate and lights from lanterns, the campfire, the market
+  and the guild.
+- Weather cycles clear / rain / fog / storm with particles, tint and looping ambience; it also
+  modifies crop growth and, for storms, harvest quality.
 
 ### NPCs and dialogue
 - Dialogue box with speaker name, paged text and a typewriter reveal; choices are supported by the
@@ -123,11 +151,17 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 
 ### Crops
 
-| Crop | Seed cost | Sell | Stages | Notes |
-| --- | --- | --- | --- | --- |
-| Rice | 14 | 20 | 4 | Contract favourite |
-| Carrot | 10 | 16 | 4 | Fast early cash |
-| Cabbage | 12 | 24 | 3 | Tonic ingredient |
+| Crop | Seed cost | Sell | Stages | Season | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Rice | 14 | 20 | 4 | Spring, summer | Contract favourite |
+| Wheat | 12 | 18 | 4 | Spring, summer, autumn | Flour and feed |
+| Potato | 15 | 23 | 3 | Spring, autumn | Stew ingredient |
+| Carrot | 10 | 16 | 4 | Spring, summer | Fast early cash |
+| Tomato | 18 | 27 | 4 | Summer | High-value summer crop |
+| Cabbage | 12 | 24 | 3 | Spring, autumn | Tonic ingredient |
+| Onion | 11 | 19 | 3 | Spring, summer, autumn | Stew and soup |
+| Pumpkin | 22 | 42 | 4 | Autumn | Pie ingredient, slow |
+| Moonbell | 40 | 80 | 3 | Autumn | Delicacy, tea ingredient |
 
 ### Guild commissions (rotating)
 
@@ -148,7 +182,7 @@ goods at turn-in; hunts track kills automatically.
 | --- | --- | --- |
 | 2 | Power Strike | +damage on heavy attacks |
 | 3 | Nimble Step | cheaper dodge |
-| 4 | Green Thumb | better harvest yields |
+| 4 | Green Thumb | +1 harvest, faster growth and better quality |
 | 5 | Thunder Fist | +4 damage on light attacks |
 
 ## 7. Presentation
@@ -161,7 +195,7 @@ goods at turn-in; hunts track kills automatically.
   particles in the forest, fireflies at night, rotating rain/fog/lightning, lantern and campfire
   point lights, soft character shadows, smoothed camera with trauma shake.
 - Audio: two exploration themes, a village theme and a boss theme; forest/village/rain ambience;
-  ~17 SFX for hits, tools, coins, UI and level-ups.
+  over 20 SFX for hits, tools, planting, crafting, fishing, coins, animals, UI and level-ups.
 
 ## 8. UX rules
 
@@ -176,6 +210,8 @@ goods at turn-in; hunts track kills automatically.
 ## 9. Save model
 
 One JSON slot in `user://` plus settings in `user://settings.cfg`. Persisted: position, health,
-stamina, coins, inventory, level/XP/skills, day/time/weather, story flags, farm plots, kill counts, deaths,
-equipment slots, guild XP/commissions/active commission, supply contract and checkpoint. Quick save/load uses the
-same slot.
+stamina, coins, inventory, level/XP/skills, day/time/weather, story flags, farm plots (including
+soil and fertilizer), kill counts, deaths, equipment slots, guild XP/commissions/active
+commission, supply contract, checkpoint, house level, farm expansion, buildings, storage,
+livestock, market stock/heat, daily orders, ledger and crafting XP. Quick save/load uses the same
+slot; the schema version stays at 2 and all Phase 5 fields are optional on load.

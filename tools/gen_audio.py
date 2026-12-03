@@ -328,6 +328,88 @@ def sfx_boss_swing():
 
 
 # -------------------------------------------------------------------- music
+def sfx_chop():
+    d = 0.22
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    thock = np.sin(2 * np.pi * (210 - 120 * t / d) * t) * env(len(t), 0.002, 0.07, 0, 0.05, 0.2)
+    place(x, thock, 0, 0.55)
+    place(x, bandpass_noise(0.09, 0.42, 0.7) * env(int(0.09 * SR), 0.001, 0.06, 0, 0.02, 0.25), 0, 0.85)
+    place(x, bandpass_noise(0.14, 0.18, 0.4) * env(int(0.14 * SR), 0.004, 0.1, 0, 0.02, 0.3), 0.02, 0.45)
+    return norm(x, 0.8)
+
+
+def sfx_mine():
+    d = 0.3
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    for f, a in ((520, 0.45), (780, 0.3), (1170, 0.18)):
+        place(x, np.sin(2 * np.pi * f * t) * env(len(t), 0.001, 0.09, 0, 0.12, 0.15), 0, a)
+    place(x, bandpass_noise(0.1, 0.5, 0.6) * env(int(0.1 * SR), 0.001, 0.07, 0, 0.02, 0.2), 0, 0.8)
+    return norm(echo(x, 0.05, 0.2, 1), 0.8)
+
+
+def sfx_fish():
+    d = 0.5
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    splash = bandpass_noise(0.38, 0.3, 0.6)
+    place(x, splash, 0, 0.6)
+    place(x, np.sin(2 * np.pi * (900 - 420 * t / d) * t) * env(len(t), 0.005, 0.2, 0, 0.25, 0.2), 0.05, 0.35)
+    return norm(x, 0.65)
+
+
+def sfx_craft():
+    d = 0.6
+    x = np.zeros(int(SR * d))
+    for i, start in enumerate((0.0, 0.16, 0.32)):
+        t = t_arr(0.2)
+        hit = np.sin(2 * np.pi * (420 - 120 * t / 0.2) * t) * env(len(t), 0.001, 0.08, 0, 0.1, 0.2)
+        place(x, hit, start, 0.55)
+        place(x, bandpass_noise(0.06, 0.5, 0.5) * env(int(0.06 * SR), 0.001, 0.04, 0, 0.01, 0.2), start, 0.6)
+    return norm(echo(x, 0.09, 0.2, 2), 0.8)
+
+
+def sfx_plant():
+    d = 0.26
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    place(x, np.sin(2 * np.pi * (130 - 50 * t / d) * t) * env(len(t), 0.003, 0.1, 0, 0.12, 0.2), 0, 0.6)
+    place(x, bandpass_noise(0.16, 0.2, 0.4) * env(int(0.16 * SR), 0.01, 0.1, 0, 0.04, 0.3), 0.02, 0.5)
+    return norm(x, 0.6)
+
+
+def sfx_coin():
+    d = 0.22
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    for i, f in enumerate((1046, 1318)):
+        place(x, np.sin(2 * np.pi * f * t) * env(len(t), 0.001, 0.06, 0, 0.1, 0.2), i * 0.07, 0.4)
+    return norm(x, 0.55)
+
+
+def sfx_cluck():
+    d = 0.3
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    chirp = np.sin(2 * np.pi * (700 + 500 * t / d) * t) * env(len(t), 0.01, 0.05, 0, 0.06, 0.3)
+    place(x, chirp, 0, 0.5)
+    place(x, chirp * 0.7, 0.12, 0.4)
+    return norm(x, 0.6)
+
+
+def sfx_moo():
+    d = 0.9
+    x = np.zeros(int(SR * d))
+    t = t_arr(d)
+    vib = 1.0 + 0.02 * np.sin(2 * np.pi * 5.0 * t)
+    tone = np.sin(2 * np.pi * (150 - 55 * t / d) * t * vib)
+    tone *= env(len(t), 0.06, 0.3, 0.4, 0.35, 0.5)
+    place(x, tone, 0, 0.6)
+    place(x, np.sin(2 * np.pi * 75 * t) * env(len(t), 0.02, 0.2, 0.3, 0.3, 0.3), 0, 0.4)
+    return norm(x, 0.6)
+
+
 def note_freq(semi, root=146.83):  # D3
     return root * (2 ** (semi / 12))
 
@@ -494,6 +576,14 @@ def main():
     write_wav("death.wav", sfx_death())
     write_wav("heal.wav", sfx_heal())
     write_wav("pickup.wav", sfx_pickup())
+    write_wav("chop.wav", sfx_chop())
+    write_wav("mine.wav", sfx_mine())
+    write_wav("fish.wav", sfx_fish())
+    write_wav("craft.wav", sfx_craft())
+    write_wav("plant.wav", sfx_plant())
+    write_wav("coin.wav", sfx_coin())
+    write_wav("cluck.wav", sfx_cluck())
+    write_wav("moo.wav", sfx_moo())
     print("ambience...")
     write_wav("rain.wav", sfx_rain_loop(), "amb")
     write_wav("forest.wav", sfx_amb_forest(), "amb")
