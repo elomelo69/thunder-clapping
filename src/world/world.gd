@@ -213,7 +213,7 @@ func _spawn_regular_monsters() -> void:
 		_spawn_enemy(String(spawn[0]), float(spawn[1]), float(spawn[2]))
 
 
-func _spawn_enemy(kind: String, tx: float, ty: float, patrol_radius := 1.0) -> Enemy:
+func _spawn_enemy(kind: String, tx: float, ty: float) -> Enemy:
 	var e := ENEMY_SCENE.instantiate() as Enemy
 	if e == null:
 		return null
@@ -603,6 +603,10 @@ func _retry() -> void:
 
 
 func _quit_to_menu() -> void:
+	# The pause entry is labelled "Save & Main Menu"; honour that by saving the
+	# current run before leaving the world.
+	if Game.run_active and player != null and is_instance_valid(player):
+		SaveManager.save_game(player.global_position)
 	Game.run_active = false
 	get_tree().paused = false
 	Router.change_scene("res://src/ui/main_menu.tscn")
@@ -652,14 +656,6 @@ func _process(delta: float) -> void:
 		_fireflies.emitting = Game.is_night()
 	_update_environment(delta)
 	_update_region_audio()
-
-
-func _nearest_checkpoint() -> Vector2:
-	var in_village := player.global_position.x < 45 * 32 \
-		and player.global_position.y > 20 * 32 and player.global_position.y < 44 * 32
-	if in_village:
-		return Vector2(player.global_position.x, player.global_position.y - 8)
-	return Game.checkpoint
 
 
 func _create_ambient() -> void:

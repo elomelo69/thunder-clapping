@@ -4,6 +4,7 @@ extends Node
 var _layer: CanvasLayer
 var _fade: ColorRect
 var transitioning := false
+var _quitting := false
 
 
 func _ready() -> void:
@@ -39,6 +40,17 @@ func change_scene(path: String, hold: float = 0.35) -> void:
 	await tw2.finished
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	transitioning = false
+
+
+func quit_game() -> void:
+	## Stop audio, let the audio server release its playbacks, then quit cleanly.
+	## Calling SceneTree.quit() in the same frame leaves those objects behind.
+	if _quitting:
+		return
+	_quitting = true
+	Audio.shutdown()
+	await get_tree().process_frame
+	get_tree().quit()
 
 
 func fade_out(duration: float = 0.4) -> void:

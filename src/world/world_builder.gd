@@ -201,7 +201,6 @@ func _draw_ground() -> void:
 
 func _draw_edges() -> void:
 	var src: Dictionary = tileset_data["sources"]
-	var fringes := [0, 0, 1, 1, 2, 2, 3, 3]
 	for y in H:
 		for x in W:
 			var t := terrain[_idx(x, y)]

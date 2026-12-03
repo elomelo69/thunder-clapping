@@ -48,7 +48,7 @@ static func frame_size(sheet_name: String) -> int:
 
 static func sprite_offset(sheet_name: String) -> Vector2:
 	var size := frame_size(sheet_name)
-	return Vector2(0.0, float(size / 2 - (size - 5)))
+	return Vector2(0.0, float(size) * 0.5 - float(size - 5))
 
 
 static func dir_name(v: Vector2) -> String:

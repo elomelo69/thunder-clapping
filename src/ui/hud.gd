@@ -5,8 +5,6 @@ extends CanvasLayer
 var _hp_fill: ColorRect
 var _st_fill: ColorRect
 var _xp_fill: ColorRect
-var _hp_label: Label
-var _st_label: Label
 var _level_label: Label
 var _coin_label: Label
 var _clock_label: Label
@@ -30,12 +28,10 @@ func _ready() -> void:
 	_build()
 	Game.objective_changed.connect(_on_objective)
 	Game.coins_changed.connect(_on_coins)
-	Game.inventory_changed.connect(_on_inventory)
 	Game.xp_changed.connect(_update_xp)
 	Game.notified.connect(toast)
 	_on_objective(Game.objective)
 	_on_coins()
-	_on_inventory()
 	_update_xp()
 
 
@@ -206,8 +202,6 @@ func _process(delta: float) -> void:
 
 func _on_health(current: float, maximum: float) -> void:
 	_hp_fill.size.x = 102.0 * clampf(current / maxf(1.0, maximum), 0.0, 1.0)
-	if _hp_label:
-		_hp_label.text = "%d" % int(current)
 
 
 func _on_stamina(current: float, maximum: float) -> void:
@@ -223,10 +217,6 @@ func _update_xp() -> void:
 
 func _on_coins() -> void:
 	_coin_label.text = "%d" % Game.coins
-
-
-func _on_inventory() -> void:
-	pass
 
 
 func _on_objective(text: String) -> void:
@@ -266,9 +256,9 @@ func flash_damage() -> void:
 	tw.tween_property(_flash, "color:a", 0.0, 0.4)
 
 
-func show_boss(name: String, max_hp: float) -> void:
+func show_boss(title: String, max_hp: float) -> void:
 	boss_max = maxf(1.0, max_hp)
-	_boss_name.text = name
+	_boss_name.text = title
 	_boss_panel.visible = true
 	_boss_fill.size.x = 238.0
 

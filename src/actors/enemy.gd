@@ -250,7 +250,7 @@ func _slam() -> void:
 			player.receive_hit(damage * 0.8, global_position, knockback_force, true)
 
 
-func _handle_attack(delta: float) -> void:
+func _handle_attack(_delta: float) -> void:
 	var active := _state_time < 0.16
 	_enable_hitbox(active)
 	if active:

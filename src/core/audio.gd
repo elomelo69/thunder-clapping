@@ -13,10 +13,19 @@ var _sfx_index := 0
 var _cache: Dictionary = {}
 var _music_name := ""
 var _amb_name := ""
+var _shut_down := false
+var _headless := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# The headless dummy driver never mixes, so started playbacks would still be
+	# alive at process exit. Keep the players and volume path, skip playback.
+	_headless = DisplayServer.get_name() == "headless"
+	# Stop playbacks before the AudioServer tears down, otherwise the active
+	# streams are still referenced at exit and reported as ObjectDB leaks.
+	# _exit_tree and _shutdown cover normal quits; tree teardown calls both.
+	pass
 	_music = AudioStreamPlayer.new()
 	_music.name = "Music"
 	add_child(_music)
@@ -59,6 +68,9 @@ func _stream(path: String, looping: bool) -> AudioStream:
 
 
 func play_music(track: String, fade: float = 1.2) -> void:
+	if _headless:
+		_music_name = track
+		return
 	if _music_name == track and _music.playing:
 		return
 	var stream := _stream(MUSIC_DIR + track + ".wav", true)
@@ -84,6 +96,9 @@ func stop_music(fade: float = 0.8) -> void:
 
 
 func play_ambience(track: String) -> void:
+	if _headless:
+		_amb_name = track
+		return
 	if _amb_name == track and _amb.playing:
 		return
 	var stream := _stream(AMB_DIR + track + ".wav", true)
@@ -100,8 +115,10 @@ func stop_ambience() -> void:
 	_amb.stop()
 
 
-func play_sfx(name: String, pitch_jitter: float = 0.05, volume: float = 1.0) -> void:
-	var stream := _stream(SFX_DIR + name + ".wav", false)
+func play_sfx(sound: String, pitch_jitter: float = 0.05, volume: float = 1.0) -> void:
+	if _headless:
+		return
+	var stream := _stream(SFX_DIR + sound + ".wav", false)
 	if stream == null:
 		return
 	var p := _next_player()
@@ -109,6 +126,27 @@ func play_sfx(name: String, pitch_jitter: float = 0.05, volume: float = 1.0) -> 
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	p.volume_db = linear_to_db(maxf(0.0001, Game.sfx_volume * volume))
 	p.play()
+
+
+func shutdown() -> void:
+	if _shut_down:
+		return
+	_shut_down = true
+	if _music != null:
+		_music.stop()
+		_music.stream = null
+	if _amb != null:
+		_amb.stop()
+		_amb.stream = null
+	for p: AudioStreamPlayer in _sfx:
+		if p != null:
+			p.stop()
+			p.stream = null
+	_cache.clear()
+
+
+func _exit_tree() -> void:
+	shutdown()
 
 
 func _next_player() -> AudioStreamPlayer:

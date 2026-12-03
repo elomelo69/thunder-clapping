@@ -12,6 +12,8 @@ signal objective_changed(text: String)
 signal settings_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
+const DEFAULT_MUSIC_VOLUME := 0.35
+const DEFAULT_SFX_VOLUME := 0.5
 const XP_STEP := 45
 
 const RANKS := [
@@ -31,12 +33,11 @@ const SKILLS := {
 	5: "Thunder Fist",
 }
 
-var music_volume: float = 0.62
-var sfx_volume: float = 0.8
+var music_volume: float = DEFAULT_MUSIC_VOLUME
+var sfx_volume: float = DEFAULT_SFX_VOLUME
 var fullscreen: bool = false
 
 var run_active: bool = false
-var paused_by_menu: bool = false
 
 # --- wallet and inventory
 var coins: int = 0
@@ -79,6 +80,13 @@ func _ready() -> void:
 	_install_input()
 	load_settings()
 	call_deferred("_apply_settings")
+	if DisplayServer.get_name() != "headless":
+		get_tree().auto_accept_quit = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Router.quit_game()
 
 
 func _process(delta: float) -> void:
@@ -122,6 +130,8 @@ func _install_input() -> void:
 
 func start_new_run() -> void:
 	run_active = true
+	# A new run must not inherit a position hint from a previously loaded save.
+	SaveManager.loaded_position = Vector2.ZERO
 	coins = 0
 	inventory = {}
 	player_max_health = 100.0
@@ -225,12 +235,12 @@ func attack_damage() -> float:
 	return 9.0 + attack_bonus + level * 0.8
 
 
-func has_skill(name: String) -> bool:
-	return skills.has(name)
+func has_skill(skill_name: String) -> bool:
+	return skills.has(skill_name)
 
 
 func rank_name() -> String:
-	var r: String = "Bronze"
+	var r: String = "F"
 	for entry: Dictionary in RANKS:
 		if guild_xp >= int(entry["xp"]):
 			r = String(entry["name"])
@@ -316,7 +326,8 @@ func _advance_day() -> void:
 
 func clock_text() -> String:
 	var minutes := int(time_of_day)
-	var h := minutes / 60
+	# Whole hours are intentional here; the minute remainder is shown separately.
+	var h := floori(minutes / 60.0)
 	var m := minutes % 60
 	return "%02d:%02d" % [h, m]
 
@@ -453,20 +464,23 @@ func notify(text: String) -> void:
 
 
 # ---------------------------------------------------------------- settings
-func load_settings() -> void:
+func load_settings(path: String = SETTINGS_PATH) -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
-		music_volume = float(cfg.get_value("audio", "music", music_volume))
-		sfx_volume = float(cfg.get_value("audio", "sfx", sfx_volume))
-		fullscreen = bool(cfg.get_value("video", "fullscreen", false))
+	if cfg.load(path) != OK:
+		return
+	# Missing keys keep the current (default) value, so older config files and
+	# fresh installs both behave predictably.
+	music_volume = clampf(float(cfg.get_value("audio", "music", music_volume)), 0.0, 1.0)
+	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 
 
-func save_settings() -> void:
+func save_settings(path: String = SETTINGS_PATH) -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("video", "fullscreen", fullscreen)
-	cfg.save(SETTINGS_PATH)
+	cfg.save(path)
 	_apply_settings()
 
 
@@ -526,7 +540,9 @@ func apply_save_data(d: Dictionary) -> void:
 	time_of_day = float(d.get("time_of_day", 420.0))
 	weather = String(d.get("weather", "clear"))
 	var cp: Array = d.get("checkpoint", [34 * 32, 41 * 32])
-	checkpoint = Vector2(float(cp[0]), float(cp[1]))
+	if cp.size() >= 2:
+		checkpoint = Vector2(float(cp[0]), float(cp[1])).clamp(Vector2.ZERO,
+			Vector2(100000.0, 100000.0))
 	objective = String(d.get("objective", ""))
 	flags = d.get("flags", {}).duplicate(true)
 	farm = d.get("farm", {}).duplicate(true)

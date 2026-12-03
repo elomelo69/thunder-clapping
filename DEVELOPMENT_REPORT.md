@@ -184,7 +184,59 @@ errors; village, guild, pond and prologue frames were inspected. Not yet tested:
 prologue playback and skip, registration dialogue, equipment button presses, and the full raid →
 guild → boss chain.
 
-## 9. Repository state
+## 9. Stability and code-quality patch (December 2026)
+
+Audited the playable v0.8.0 build before expanding further, with a recoverable checkpoint tag
+(`checkpoint-v0.8.0-audit`) at commit `9ff9eac`.
+
+### Findings and fixes
+
+- **Unused symbols:** removed the unused `fringes` local in `WorldBuilder._draw_edges`, the unused
+  `_st_label` and never-assigned `_hp_label` in `HUD`, the unused `_last_slotted` save cache, the
+  unused `paused_by_menu` flag, and the unreferenced `World._nearest_checkpoint`.
+- **Unused parameter:** `World._spawn_enemy` accepted `patrol_radius`, which was never read and
+  never supplied. Enemy AI already patrols around its spawn point, so the parameter was removed
+  rather than inventing a second, conflicting radius.
+- **Shadowing:** renamed parameters that shadowed `Node.name` in `Audio.play_sfx`,
+  `Game.has_skill` and `HUD.show_boss`. Renamed the unused `delta` parameter in
+  `Enemy._handle_attack`.
+- **Integer division:** made the intentional whole-hour and tile-count calculations explicit with
+  `floori(float / float)`; the sprite offset now uses float math. Results are unchanged.
+- **ObjectDB leaks:** the leaks were three `AudioStreamWAV` resources and their playbacks. The
+  headless dummy driver never mixes, so started playbacks stayed alive at exit. Headless now skips
+  playback while retaining players and volume application; the test runner stops audio and waits a
+  frame before quitting. The real game quits through `Router.quit_game()`, which stops audio, waits
+  one frame, then quits; window-close requests use the same path. A windowed probe with music,
+  ambience and SFX exited cleanly.
+- **Save reliability:** replaced the direct overwrite with a temp-write + rotated `.bak` + rename
+  flow, added schema/type/finite-position validation, rejection of newer save versions, backup
+  fallback on corrupt JSON, and full cleanup of main/backup/temp. A rejected save leaves the live
+  run untouched. A new run clears the stale loaded-position hint.
+- **Save UI bug:** the pause entry labelled "Save & Main Menu" now saves before leaving the world.
+- **Audio defaults:** music defaults to 35% and effects to 50% through named constants. Existing
+  `settings.cfg` values are still loaded and preserved; only missing keys fall back. The settings
+  panel re-syncs sliders/checkbox when opened instead of keeping its construction-time values.
+
+### Verification
+
+- Headless suite extended from 153 to **180 checks, 0 failures**, including fresh-install volume
+  defaults, preservation and round-trip of existing preferences, applied music volume, temporary
+  save round-trip, backup rotation/fallback, corrupt/incomplete/newer save rejection, real-input
+  movement and dialogue-driven guild registration.
+- Import, headless editor load, title (windowed), world and prologue scenes run without script
+  errors. Headless test exit reports zero leaked ObjectDB instances.
+- Not verified: a manual input playthrough of the prologue, raid, boss, death/respawn and
+  pause-menu save flow; listening checks; and interrupted-write corruption on a real disk (the
+  corruption cases were simulated).
+
+### Modified files
+
+`src/core/game.gd`, `audio.gd`, `save_manager.gd`, `scene_router.gd`, `sprite_library.gd`,
+`tile_library.gd`, `src/actors/enemy.gd`, `src/ui/hud.gd`, `main_menu.gd`, `settings_menu.gd`,
+`src/world/world.gd`, `world_builder.gd`, `tests/test_runner.gd`, plus this report and
+`TEST_REPORT.md`.
+
+## 10. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.
