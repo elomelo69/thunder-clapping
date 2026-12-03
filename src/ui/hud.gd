@@ -18,6 +18,8 @@ var _boss_fill: ColorRect
 var _toast_box: VBoxContainer
 var _flash: ColorRect
 var _weather_label: Label
+var _quest_panel: PanelContainer
+var _quest_label: Label
 var _player: Player
 
 var boss_max := 1.0
@@ -160,6 +162,17 @@ func _build() -> void:
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_panel.add_child(_prompt_label)
 
+	_quest_panel = PanelContainer.new()
+	_quest_panel.position = Vector2(8, 68)
+	_quest_panel.custom_minimum_size = Vector2(216, 0)
+	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quest_panel.visible = false
+	root.add_child(_quest_panel)
+	_quest_label = UITheme.label("", 8, UITheme.INK)
+	_quest_label.custom_minimum_size = Vector2(204, 0)
+	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quest_panel.add_child(_quest_label)
+
 	_toast_box = VBoxContainer.new()
 	_toast_box.position = Vector2(180, 96)
 	_toast_box.size = Vector2(280, 80)
@@ -192,6 +205,7 @@ func _bar_wrap(size: Vector2, bg: Color, fill: Color) -> Dictionary:
 func _process(delta: float) -> void:
 	_clock_label.text = "Day %d  %s  %s" % [Game.day, Game.clock_text(), Game.season_name()]
 	_weather_label.text = Game.weather.capitalize()
+	_update_quest_tracker()
 	if _player != null and is_instance_valid(_player):
 		_st_fill.size.x = 126.0 * clampf(_player.stamina / maxf(1.0, Game.stamina_max()), 0.0, 1.0)
 		var hp_ratio := clampf(_player.health / maxf(1.0, Game.player_max_health), 0.0, 1.0)
@@ -223,7 +237,27 @@ func _on_coins() -> void:
 
 func _on_objective(text: String) -> void:
 	_objective_label.text = text
-	_objective_panel.visible = text.strip_edges() != ""
+	_objective_panel.visible = text.strip_edges() != "" and Game.quests.is_empty()
+
+
+## The tracker mirrors the quest log: up to three contracts plus an active
+## promotion trial, each with live progress rather than a static objective.
+func _update_quest_tracker() -> void:
+	if _quest_label == null:
+		return
+	var lines: Array[String] = []
+	for q: Dictionary in Game.quests:
+		lines.append("%s\n  %s" % [String(q.get("title", "Quest")),
+			QuestDB.objective_text(q, Game.quest_progress(q))])
+	if not Game.exam.is_empty():
+		lines.append("PROMOTION TRIAL\n  %s %d/%d" % [
+			Game.exam_kind().capitalize(), Game.exam_progress(), Game.exam_target()])
+	_quest_label.text = "\n".join(lines)
+	_quest_panel.visible = not lines.is_empty()
+	# The contract tracker already carries the live objective text; hiding the
+	# legacy banner avoids showing the same instruction twice on screen.
+	if not lines.is_empty():
+		_objective_panel.visible = false
 
 
 func set_prompt(text: String) -> void:

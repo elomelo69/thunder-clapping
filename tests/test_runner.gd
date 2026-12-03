@@ -66,6 +66,8 @@ func _run() -> void:
 	await _test_combat_input()
 	_stage = "phase5"
 	await _test_phase5()
+	_stage = "phase6"
+	await _test_phase6()
 	_stage = "world"
 	await _test_world()
 
@@ -373,7 +375,9 @@ func _test_expansion() -> void:
 	Game.start_new_run()
 	check(Game.rank_name() == "F", "guild starts at rank F")
 	Game.add_guild_xp(150)
-	check(Game.rank_name() == "E", "150 guild xp reaches rank E")
+	check(Game.guild_xp == 150, "guild renown accumulates")
+	check(Game.rank_name() == "F",
+		"renown alone never certifies a rank; a trial is required")
 
 	Game.add_item("sword", 1)
 	Game.add_item("leather_vest", 1)
@@ -1114,6 +1118,509 @@ func _test_phase5() -> void:
 	await get_tree().process_frame
 	Game.start_new_run()
 
+func _first_offer(kind: String) -> Dictionary:
+	for offer: Dictionary in Game.quest_board:
+		if String(offer.get("type", "")) == kind:
+			return offer
+	return {}
+
+
+func _test_phase6() -> void:
+	# ------------------------------------------------------------ catalogue
+	Game.start_new_run()
+	check(QuestDB.RANK_ORDER.size() == 7, "seven guild ranks run F to S")
+	check(QuestDB.RANKS.size() == 7, "every rank has a trial definition")
+	for i in QuestDB.RANKS.size():
+		var rank: Dictionary = QuestDB.RANKS[i]
+		check(String(rank["letter"]) == String(QuestDB.RANK_ORDER[i]),
+			"rank %s sits at index %d" % [String(rank["letter"]), i])
+		check(String(rank.get("threats", "")) != "",
+			"rank %s lists its threat band" % String(rank["letter"]))
+		if i > 0:
+			check(String(rank.get("exam_kind", "")) != "",
+				"rank %s has a promotion trial target" % String(rank["letter"]))
+			check(int(rank.get("exam_kills", 0)) >= 1,
+				"rank %s trial demands a kill" % String(rank["letter"]))
+	var quest_ids := {}
+	for def: Dictionary in QuestDB.QUESTS:
+		var id := String(def["id"])
+		check(not quest_ids.has(id), "quest id %s is unique" % id)
+		quest_ids[id] = true
+		check(QuestDB.RANK_ORDER.has(String(def.get("rank", ""))),
+			"%s has a valid rank" % id)
+		check(String(def.get("desc", "")) != "", "%s has a description" % id)
+		check(int(def.get("coins", 0)) > 0, "%s pays coins" % id)
+		check(int(def.get("gxp", 0)) > 0, "%s pays guild renown" % id)
+		check(int(def.get("xp", 0)) > 0, "%s pays experience" % id)
+		match String(def.get("objective", "")):
+			"hunt":
+				check(Enemy.TYPES.has(String(def.get("kind", ""))),
+					"%s hunts a known monster" % id)
+				check(int(def.get("target", 0)) >= 1, "%s has a hunt target" % id)
+			"gather", "deliver":
+				check(ItemDB.ITEMS.has(String(def.get("item", ""))),
+					"%s needs a real item" % id)
+				check(int(def.get("amount", 0)) >= 1, "%s has a delivery amount" % id)
+			"clear":
+				check(QuestDB.DUNGEONS.has(String(def.get("dungeon", ""))),
+					"%s clears a real dungeon" % id)
+			"travel":
+				check(QuestDB.REGIONS.has(String(def.get("place", ""))),
+					"%s travels to a real region" % id)
+			"defend":
+				check(int(def.get("target", 0)) >= 1, "%s has a defense target" % id)
+			_:
+				check(false, "%s has a known objective" % id)
+	for item_id: String in ["cave_crystal", "wraith_essence", "ancient_relic",
+			"ruins_tablet", "beast_hide", "venom_sac", "thunder_core", "fang_dagger",
+			"bone_spear", "guild_blade", "wraith_blade", "crystal_vest",
+			"expedition_cloak"]:
+		check(ItemDB.ITEMS.has(item_id), "%s is in the item catalogue" % item_id)
+		check(ResourceLoader.exists("res://assets/art/ui/items/%s.png" % item_id),
+			"%s has an icon" % item_id)
+	for recipe_id: String in ["fang_dagger", "bone_spear", "guild_blade",
+			"crystal_vest", "wraith_blade", "expedition_cloak"]:
+		var recipe := ItemDB.recipe_by_id(recipe_id)
+		check(not recipe.is_empty(), "%s recipe exists" % recipe_id)
+		check(String(recipe.get("station", "")) in ["forge", "workbench"],
+			"%s is made at a station" % recipe_id)
+		for mat: String in recipe.get("cost", {}):
+			check(ItemDB.ITEMS.has(mat), "%s material %s exists" % [recipe_id, mat])
+	for adv: Dictionary in QuestDB.ADVENTURERS:
+		check((adv.get("schedule", []) as Array).size() >= 2,
+			"%s has a daily schedule" % String(adv["name"]))
+		check((adv.get("lines", []) as Array).size() >= 2,
+			"%s has guild conversation" % String(adv["name"]))
+	for secret_id: String in QuestDB.SECRETS:
+		var secret: Dictionary = QuestDB.SECRETS[secret_id]
+		check(not QuestDB.quest_by_id(String(secret.get("quest", ""))).is_empty(),
+			"secret %s unlocks a real quest" % secret_id)
+
+	# --------------------------------------------------- rank trials (no XP rank)
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	check(not Game.can_take_rank_exam(), "a fresh F rank cannot take the Bronze trial")
+	Game.guild_xp = 150
+	Game.stats["quests_done"] = 3
+	Game.level = 3
+	check(Game.gear_score() >= 6, "level and gear reach the Bronze gear score")
+	check(Game.can_take_rank_exam(), "renown, quests and gear unlock the Bronze trial")
+	check(Game.begin_rank_exam(), "the Bronze trial can begin")
+	check(Game.exam_kind() == "goblin", "the Bronze trial sends goblins")
+	check(Game.exam_target() == 2, "the Bronze trial needs two goblins")
+	check(not Game.complete_rank_exam(), "an unfinished trial cannot be certified")
+	Game.register_kill("goblin")
+	check(Game.exam_progress() == 1, "trial kills are tracked separately")
+	Game.register_kill("slime")
+	check(Game.exam_progress() == 1, "unrelated kills do not count for the trial")
+	Game.register_kill("goblin")
+	check(Game.exam_ready(), "the trial objective completes")
+	var rank_coins := Game.coins
+	check(Game.complete_rank_exam(), "a finished trial certifies the rank")
+	check(Game.rank_name() == "E", "the Bronze trial certifies rank E")
+	check(Game.exam.is_empty(), "certification clears the trial")
+	check(Game.coins > rank_coins, "promotion pays a trial bounty")
+	check(Game.rank_name() != "D", "one trial advances exactly one rank")
+	var rank_changed := [""]
+	Game.rank_changed.connect(func(letter: String) -> void: rank_changed[0] = letter)
+	# The next trial needs gear the fresh character does not have.
+	Game.guild_xp = 400
+	Game.stats["quests_done"] = 8
+	Game.level = 6
+	check(not Game.can_take_rank_exam(), "the Iron trial demands real equipment")
+	Game.add_item("sword", 1)
+	Game.add_item("leather_vest", 1)
+	Game.equip_item("sword")
+	Game.equip_item("leather_vest")
+	check(Game.can_take_rank_exam(), "equipping gear unlocks the Iron trial")
+	check(Game.begin_rank_exam(), "the Iron trial begins")
+	check(Game.exam_kind() == "ogre", "the Iron trial sends an ogre")
+	Game.register_kill("ogre")
+	check(Game.complete_rank_exam(), "the Iron trial certifies rank D")
+	check(rank_changed[0] == "D", "rank changes are announced")
+
+	# ------------------------------------------------------- quest lifecycle
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	Game._refresh_quest_board()
+	check(Game.is_quest_offered("m1"), "the main story opens with m1")
+	check(not Game.is_quest_offered("m2"), "m2 waits for m1 to be completed")
+	check(not Game.is_quest_offered("m3"), "the E-rank main quest is gated at F")
+	check(Game.accept_quest("m1"), "m1 can be accepted")
+	check(Game.active_quest_count() == 1, "accepted quests enter the log")
+	check(not Game.accept_quest("m1"), "the same quest cannot be accepted twice")
+	check(Game.quest_progress(Game.active_quest("m1")) == 0,
+		"wood is counted from the satchel")
+	Game.add_item("wood", 4)
+	check(Game.quest_ready(Game.active_quest("m1")), "delivering the wood completes m1")
+	var quest_coins := Game.coins
+	var quest_renown := Game.guild_xp
+	var quest_result := Game.turn_in_quest("m1")
+	check(not quest_result.is_empty(), "m1 turns in")
+	check(Game.coins > quest_coins, "quests pay coins")
+	check(Game.guild_xp > quest_renown, "quests pay guild renown")
+	check(int(Game.stats.get("quests_done", 0)) == 1, "quest completions are counted")
+	check(Game.completed_quests.has("m1"), "completed story quests are recorded")
+	check(Game.item_count("wood") == 0, "delivery quests consume their goods")
+	check(Game.reputation_of("ashmara") == 4, "quests grant regional reputation")
+	check(Game.is_quest_offered("m2"), "m2 unlocks after m1")
+	check(not Game.is_quest_offered("m1"), "completed story quests leave the board")
+	check(Game.turn_in_quest("m1").is_empty(), "a turned-in quest cannot pay twice")
+
+	check(Game.accept_quest("m2"), "m2 can be accepted")
+	for i in 6:
+		Game.register_kill("slime")
+	check(Game.quest_progress(Game.active_quest("m2")) == 6, "hunt progress tracks kills")
+	check(not Game.turn_in_quest("m2").is_empty(), "m2 turns in")
+	check(Game.is_quest_offered("m3") == false, "m3 unlocks only at rank E")
+
+	# Cancelling is always allowed and never keeps credit.
+	Game._refresh_quest_board()
+	var slime_offer: Dictionary = {}
+	for offer: Dictionary in Game.quest_board:
+		if String(offer.get("type", "")) == "daily" \
+				and String(offer.get("objective", "")) == "hunt":
+			slime_offer = offer
+			break
+	check(not slime_offer.is_empty(), "the daily board posts a hunt")
+	var slime_qid := String(slime_offer.get("qid", ""))
+	check(Game.accept_quest(slime_qid), "a daily commission can be accepted")
+	Game.register_kill(String(slime_offer.get("kind", "slime")))
+	check(int(Game.active_quest(slime_qid).get("progress", 0)) == 1,
+		"daily hunt progress advances")
+	check(Game.cancel_quest(slime_qid), "dailies can be abandoned")
+	check(Game.active_quest_count() == 0, "abandoning frees the log slot")
+	check(Game.is_quest_offered(slime_qid), "the board keeps the abandoned offer")
+	check(Game.accept_quest(slime_qid), "the abandoned offer can be retaken")
+	check(int(Game.active_quest(slime_qid).get("progress", 0)) == 0,
+		"retaking resets hunt progress (no free completion)")
+	Game.cancel_quest(slime_qid)
+
+	# Three active contracts, and no fourth.
+	Game.guild_rank = 1
+	Game._refresh_quest_board()
+	var taken := 0
+	for offer: Dictionary in Game.quest_board:
+		if Game.active_quest_count() >= 3:
+			break
+		if Game.accept_quest(String(offer["qid"])):
+			taken += 1
+	check(Game.active_quest_count() == 3, "three contracts fill the log")
+	var mutator: Dictionary = {}
+	for offer: Dictionary in Game.quest_board:
+		if Game.active_quest(String(offer["qid"])).is_empty():
+			mutator = offer
+			break
+	check(not mutator.is_empty(), "an unaccepted offer remains on the board")
+	if not mutator.is_empty():
+		check(not Game.accept_quest(String(mutator["qid"])),
+			"a fourth contract is refused")
+
+	# Rank gating: a fresh F board only posts F work.
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	Game._refresh_quest_board()
+	var locked_offers := 0
+	for offer: Dictionary in Game.quest_board:
+		if QuestDB.rank_index(String(offer.get("rank", "F"))) > 0:
+			locked_offers += 1
+	check(locked_offers == 0, "rank F only sees F-rank work")
+	check(not Game.accept_quest("d_sentinels"), "high-rank work cannot be accepted early")
+
+	# ------------------------------------------------- daily / weekly rollover
+	var daily_offer := _first_offer("daily")
+	var daily_qid := String(daily_offer["qid"])
+	check(Game.accept_quest(daily_qid), "daily accepted before midnight")
+	var before_day := Game.day
+	Game._advance_day()
+	check(Game.day == before_day + 1, "midnight advances the day")
+	check(Game.active_quest(daily_qid).is_empty(), "unfinished dailies expire at midnight")
+	check(not Game.is_quest_offered(daily_qid), "the old day's daily id expires")
+	check(not _first_offer("daily").is_empty(), "a new daily board is posted")
+
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	Game.guild_rank = 3
+	Game._refresh_quest_board()
+	var weekly_offer := _first_offer("weekly")
+	check(not weekly_offer.is_empty(), "C rank opens the weekly board")
+	var weekly_qid := String(weekly_offer["qid"])
+	check(Game.accept_quest(weekly_qid), "a weekly bounty can be accepted")
+	Game._advance_day()
+	check(not Game.active_quest(weekly_qid).is_empty(), "weeklies survive midnight")
+	Game.day = (Game.quest_week + 1) * 7 + 1
+	Game._advance_day()
+	check(Game.active_quest(weekly_qid).is_empty(), "weeklies expire with the week")
+
+	# ------------------------------------------------------------ hidden quests
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	check(not Game.is_quest_offered("h_shrine"), "hidden quests are not posted")
+	check(Game.discover_secret("shrine"), "the shrine can be discovered")
+	check(not Game.discover_secret("shrine"), "a discovery only happens once")
+	check(Game.is_quest_offered("h_shrine"), "a discovery posts its hidden contract")
+	check(Game.accept_quest("h_shrine"), "the hidden contract can be accepted")
+	Game.add_item("ancient_relic", 1)
+	check(not Game.turn_in_quest("h_shrine").is_empty(), "the hidden contract pays out")
+	check(Game.completed_quests.has("h_shrine"), "the hidden quest is recorded")
+	check(Game.secret_found("shrine"), "the secret stays discovered")
+
+	# ------------------------------------------------------- emergency defense
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	check(not Game.defense_pending(), "no defense event by default")
+	check(Game.start_defense_event(4), "an emergency defense can start")
+	check(Game.defense_pending(), "the defense event is pending")
+	check(Game.active_quest_count() == 1, "the defense event posts a contract")
+	var defense_qid := String(Game.pending_defense.get("quest", ""))
+	for i in 4:
+		Game.register_kill("goblin")
+	check(Game.defense_kills() >= 4, "raider kills advance the defense")
+	check(Game.quest_ready(Game.active_quest(defense_qid)), "the defense contract completes")
+	var defense_coins := Game.coins
+	check(not Game.turn_in_quest(defense_qid).is_empty(), "the defense bounty pays")
+	check(Game.coins > defense_coins, "the defense pays coins")
+	check(not Game.defense_pending(), "turning in clears the emergency")
+
+	# ------------------------------------------------------------- dungeons
+	Game.start_new_run()
+	for dungeon_id: String in QuestDB.DUNGEONS:
+		var layout: Dictionary = DungeonLayout.build(dungeon_id)
+		var rows: Array = layout["rows"]
+		check(rows.size() == DungeonLayout.H, "%s has a full-height grid" % dungeon_id)
+		check(DungeonLayout.floor_count(rows) > 120, "%s has real floor space" % dungeon_id)
+		var entrance: Vector2i = layout["entrance"]
+		var exit_cell: Vector2i = layout["exit"]
+		var seen := DungeonLayout.reachable_cells(rows, entrance)
+		check(seen.size() == DungeonLayout.floor_count(rows),
+			"%s has no unreachable floor (no softlock)" % dungeon_id)
+		check(seen.has(exit_cell), "%s exit is reachable from the entrance" % dungeon_id)
+		check(exit_cell.distance_to(entrance) <= 2.0, "%s exit stays at the entrance" % dungeon_id)
+		check((layout["chests"] as Array).size() == 6, "%s holds six chests" % dungeon_id)
+		check((layout["traps"] as Array).size() == 4, "%s hides four traps" % dungeon_id)
+		check((layout["spawns"] as Array).size() >= 8, "%s populates its rooms" % dungeon_id)
+		check(Enemy.TYPES.has(String(layout["info"].get("miniboss", ""))),
+			"%s miniboss is a real monster" % dungeon_id)
+		var rare_chests := 0
+		for chest: Dictionary in layout["chests"]:
+			if bool(chest.get("rare", false)):
+				rare_chests += 1
+		check(rare_chests == 1, "%s has exactly one rare strongbox" % dungeon_id)
+
+	check(Game.dungeon_unlocked("whispering_cave"), "F rank can enter the cave")
+	check(not Game.dungeon_unlocked("sunken_ruins"), "the Sunken Court needs C rank")
+	Game.guild_rank = 3
+	check(Game.dungeon_unlocked("sunken_ruins"), "C rank opens the Sunken Court")
+	check(not Game.dungeon_unlocked("storm_barrow"), "the Storm Barrow waits for B rank")
+	Game.guild_rank = 4
+	check(Game.dungeon_unlocked("storm_barrow"), "B rank opens the Storm Barrow")
+
+	var chest_coins := Game.coins
+	var chest_loot := Game.loot_dungeon_chest("whispering_cave", "p6_chest", false)
+	check(not chest_loot.is_empty(), "a chest pays loot")
+	check(int(chest_loot.get("coins", 0)) > 0, "chests contain coins")
+	check(Game.coins > chest_coins, "chest coins reach the purse")
+	check(Game.dungeon_chest_looted("whispering_cave", "p6_chest"),
+		"a looted chest is recorded")
+	check(Game.loot_dungeon_chest("whispering_cave", "p6_chest", false).is_empty(),
+		"a chest cannot be farmed twice")
+
+	Game.guild_rank = 2
+	var dungeon_reward := Game.complete_dungeon("sunken_ruins")
+	check(int(dungeon_reward.get("coins", 0)) > 0, "clearing a dungeon pays a bounty")
+	check(Game.dungeon_cleared("sunken_ruins"), "dungeon completion is recorded")
+	check(int(Game.stats.get("dungeons_cleared", 0)) == 1, "dungeon clears are counted")
+	check(Game.complete_dungeon("sunken_ruins").is_empty(),
+		"the completion bounty is paid once")
+	Game.dungeon_miniboss_defeated("sunken_ruins")
+	check(Game.miniboss_defeated("sunken_ruins"), "miniboss kills are recorded")
+	check(not Game.dungeon_respawn_ready("sunken_ruins"),
+		"respawns wait for their window")
+	Game.day += int(QuestDB.DUNGEONS["sunken_ruins"]["respawn_days"])
+	check(Game.dungeon_respawn_ready("sunken_ruins"), "the respawn window opens")
+	Game.reset_dungeon_for_respawn("sunken_ruins")
+	check(not Game.miniboss_defeated("sunken_ruins"), "respawn resets the guardian")
+	check(Game.dungeon_cleared("sunken_ruins"), "respawn keeps the completion record")
+	Game.mark_dungeon_room("whispering_cave", "r0_0")
+	check(Game.dungeon_room_marked("whispering_cave", "r0_0"),
+		"explored rooms are recorded")
+
+	# ---------------------------------------------------- gear and rare crafting
+	Game.start_new_run()
+	var bare_gear := Game.gear_score()
+	Game.add_item("sword", 1)
+	Game.equip_item("sword")
+	check(Game.gear_score() > bare_gear, "equipping a weapon raises gear score")
+	Game.add_item("goblin_fang", 4)
+	Game.add_item("plank", 1)
+	Game.add_item("fiber", 2)
+	Game.craft_xp = 200
+	check(Game.craft("fang_dagger") == 1, "monster fangs forge a rare dagger")
+	check(bool(ItemDB.get_item("fang_dagger").get("rare", false)),
+		"the fang dagger is flagged rare")
+	check(Game.equip_item("fang_dagger"), "the rare dagger can be equipped")
+	check(Game.gear_score() > bare_gear + 6, "rare gear adds a gear-score bonus")
+
+	# ---------------------------------------------- achievements and titles
+	Game.start_new_run()
+	check(not Game.achievements.has("first_harvest"), "achievements start locked")
+	Game.record_harvest()
+	check(Game.achievements.has("first_harvest"), "harvesting unlocks First Furrow")
+	check(Game.title_unlocked("storm_touched"), "the starting title is available")
+	for i in 25:
+		Game.register_kill("slime")
+	check(Game.achievements.has("slimebane"), "slime kills unlock Slimebane")
+	check(Game.title_unlocked("slimebane"), "an achievement unlocks its title")
+	check(Game.equip_title("slimebane"), "a title can be equipped")
+	check(Game.active_title_name() == "Slimebane", "the equipped title is displayed")
+	check(is_equal_approx(Game.quest_coin_multiplier(), 1.05),
+		"Slimebane pays 5% more on quests")
+	Game.add_reputation({"ashmara": 5})
+	check(Game.reputation_of("ashmara") == 5, "reputation is tracked per region")
+	check(Game.total_reputation() >= 5, "regional reputation totals")
+	var rival_before := int(Game.rival.get("renown", 0))
+	Game._advance_day()
+	check(int(Game.rival.get("renown", 0)) > rival_before,
+		"the rival adventurer progresses each day")
+	check(Game.rival_rank() >= 0, "the rival's rank stays valid")
+
+	# --------------------------------------------------------------- save/load
+	var path := "user://test_phase6_save.json"
+	SaveManager.delete_save(path)
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	Game.guild_rank = 2
+	Game.stats["quests_done"] = 9
+	Game._refresh_quest_board()
+	Game.add_item("wood", 4)
+	Game.accept_quest("m1")
+	Game.discover_secret("shrine")
+	Game.guild_xp = 900
+	Game.achievements = ["first_blood"]
+	Game.titles = ["storm_touched", "goblin_bane"]
+	Game.active_title = "goblin_bane"
+	Game.reputation["ruins"] = 12
+	Game.dungeon_miniboss_defeated("whispering_cave")
+	Game.dungeon_state_for("whispering_cave")["cleared"] = true
+	Game.mark_dungeon_room("whispering_cave", "r0_0")
+	Game.exam = {"rank": 3, "kind": "ruin_sentinel", "target": 1, "kills": 0,
+		"day": Game.day}
+	check(SaveManager.save_game(Vector2(5, 6), path), "phase 6 save writes")
+	Game.start_new_run()
+	check(SaveManager.load_game(path), "phase 6 save loads")
+	check(Game.guild_rank == 2, "guild rank round-trips")
+	check(Game.guild_xp == 900, "guild renown round-trips")
+	check(not Game.active_quest("m1").is_empty(), "accepted quests round-trip")
+	check(Game.secret_found("shrine"), "discovered secrets round-trip")
+	check(Game.active_title == "goblin_bane", "the equipped title round-trips")
+	check(Game.reputation_of("ruins") == 12, "reputation round-trips")
+	check(Game.dungeon_room_marked("whispering_cave", "r0_0"),
+		"dungeon rooms round-trip")
+	check(Game.dungeon_cleared("whispering_cave"), "dungeon clears round-trip")
+	check(not Game.exam.is_empty(), "an in-progress trial round-trips")
+
+	# Phase 5 saves without any Phase 6 keys keep loading with defaults.
+	SaveManager.delete_save(path)
+	Game.start_new_run()
+	Game.coins = 50
+	check(SaveManager.save_game(Vector2(1, 1), path), "pre-write for compatibility")
+	var legacy: Dictionary = Game.get_save_data()
+	for key: String in ["guild_rank", "quests", "exam", "achievements", "titles",
+			"reputation", "dungeon_state", "stats", "secrets_found", "rival",
+			"pending_defense", "visited_regions", "escort", "completed_quests",
+			"quest_week"]:
+		legacy.erase(key)
+	_write_text(path, JSON.stringify(legacy))
+	check(SaveManager.load_game(path), "a Phase 5 save still loads")
+	check(Game.guild_rank == 0, "missing rank defaults to F")
+	check(Game.quests.is_empty(), "missing quests default to empty")
+	check(Game.titles.size() >= 1, "missing titles fall back to the starting title")
+	check(Game.dungeon_state.is_empty(), "missing dungeons default to unexplored")
+
+	var bad_rank: Dictionary = Game.get_save_data()
+	bad_rank["guild_rank"] = 9
+	_write_text(path, JSON.stringify(bad_rank))
+	check(not SaveManager.load_game(path), "an impossible rank is rejected")
+	var bad_quest: Dictionary = Game.get_save_data()
+	bad_quest["quests"] = [{"id": "not_a_quest", "progress": 1}]
+	_write_text(path, JSON.stringify(bad_quest))
+	check(not SaveManager.load_game(path), "an unknown quest id is rejected")
+	var bad_stats: Dictionary = Game.get_save_data()
+	bad_stats["stats"] = {"kills": -1}
+	_write_text(path, JSON.stringify(bad_stats))
+	check(not SaveManager.load_game(path), "negative statistics are rejected")
+	SaveManager.delete_save(path)
+
+	# ------------------------------------------------- economy over four seasons
+	Game.start_new_run()
+	Game.coins = 250
+	Game.flags["guild_joined"] = true
+	Game.guild_rank = 2
+	Game._refresh_quest_board()
+	var richest := Game.coins
+	var poorest := Game.coins
+	for _d in 32:
+		Game.add_item("crop_wheat", 4)
+		Game.sell_item("crop_wheat", 2)
+		Game.buy_item("seed_wheat", 2)
+		Game._advance_day()
+		check(Game.coins >= 0, "day %d never leaves the purse negative" % Game.day)
+		richest = maxi(richest, Game.coins)
+		poorest = mini(poorest, Game.coins)
+	var negative_stacks := 0
+	for id: String in Game.inventory:
+		if int(Game.inventory[id]) < 0:
+			negative_stacks += 1
+	check(negative_stacks == 0, "a season of trade leaves no negative stacks")
+	var negative_stock := 0
+	for id: String in Game.market.get("stock", {}):
+		if int(Game.market["stock"][id]) < 0:
+			negative_stock += 1
+	check(negative_stock == 0, "merchant stock never goes negative")
+	check(Game.ledger_income() >= 0 and Game.ledger_expenses() >= 0,
+		"the daily ledger stays sane")
+	check(richest < 60000, "thirty-two days of farming cannot runaway inflate")
+	check(poorest >= 0, "the run never goes bankrupt below zero")
+
+	# ----------------------------------------------- playable scenes instantiate
+	Game.start_new_run()
+	Game.flags["guild_joined"] = true
+	var hall: Variant = (load("res://src/world/guild_hall.tscn") as PackedScene).instantiate()
+	add_child(hall)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	check(hall.player != null and is_instance_valid(hall.player), "guild hall spawns the player")
+	check((hall._npcs as Dictionary).size() == 6, "guild hall seats six NPCs")
+	check(hall._npcs.has("rin"), "the rival adventurer is in the hall")
+	check(hall._npcs.has("vey"), "the quartermaster is in the hall")
+	hall.guild.open()
+	await get_tree().process_frame
+	check(hall.guild.visible, "the guild panel opens inside the hall")
+	hall.guild.close()
+	await get_tree().process_frame
+	hall.queue_free()
+	await get_tree().process_frame
+	Game.dungeon_id = "whispering_cave"
+	var dungeon: Variant = (load("res://src/world/dungeon.tscn") as PackedScene).instantiate()
+	add_child(dungeon)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	check(dungeon.player != null and is_instance_valid(dungeon.player), "dungeon spawns the player")
+	check(dungeon.layout["rows"].size() == DungeonLayout.H, "dungeon builds its layout")
+	check(dungeon._miniboss != null and is_instance_valid(dungeon._miniboss),
+		"dungeon spawns its miniboss")
+	check((dungeon._chests as Array).size() == 6, "dungeon spawns its chests")
+	check(dungeon._exit_zone != null, "dungeon has an always-available exit")
+	check(dungeon.get_tree().get_nodes_in_group("enemies").size() >= 8,
+		"dungeon spawns its monsters")
+	check(dungeon.hud != null, "dungeon has a HUD")
+	dungeon.queue_free()
+	await get_tree().process_frame
+	Game.dungeon_id = ""
+	Game.start_new_run()
+	await get_tree().process_frame
+
+
 func _write_text(path: String, text: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f != null:
@@ -1146,6 +1653,13 @@ func _test_world() -> void:
 	check(world.builder.anchors.has("guild"), "guild hall anchor exists")
 	check(world.builder.anchors.has("market"), "market anchor exists")
 	check(world._npcs.has("lina"), "guild receptionist spawns")
+	for anchor: String in ["cave_mouth", "ruin_arch", "barrow_gate", "shrine",
+			"pond_reeds"]:
+		check(world.builder.anchors.has(anchor), "%s expedition anchor exists" % anchor)
+	check(world._adventurers.size() == 3, "three guild adventurers roam the village")
+	check(world._npcs.has("rin"), "the rival adventurer spawns in the world")
+	check(not (world._adventurers[0].schedule as Array).is_empty(),
+		"world adventurers carry schedules")
 	check(world._ambient != null, "ambient particle layer exists")
 	world.guild.open()
 	await get_tree().process_frame

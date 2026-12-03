@@ -755,5 +755,118 @@
       0.24,
       0.9
     ]
+  },
+  "cave_mouth": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      112,
+      92
+    ],
+    "origin": [
+      56,
+      88
+    ],
+    "collision": [
+      92,
+      30,
+      0,
+      -14
+    ],
+    "occluder": true
+  },
+  "ruin_arch": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      104,
+      110
+    ],
+    "origin": [
+      52,
+      106
+    ],
+    "collision": [
+      78,
+      26,
+      0,
+      -12
+    ],
+    "occluder": true
+  },
+  "barrow_gate": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      96,
+      96
+    ],
+    "origin": [
+      48,
+      92
+    ],
+    "collision": [
+      70,
+      28,
+      0,
+      -14
+    ],
+    "occluder": true,
+    "light": [
+      0.66,
+      0.78,
+      1.0,
+      0.5
+    ]
+  },
+  "shrine": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      64,
+      76
+    ],
+    "origin": [
+      32,
+      72
+    ],
+    "collision": [
+      40,
+      16,
+      0,
+      -8
+    ],
+    "occluder": true,
+    "light": [
+      0.96,
+      0.84,
+      0.56,
+      0.55
+    ]
+  },
+  "guild_desk": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      104,
+      54
+    ],
+    "origin": [
+      52,
+      50
+    ],
+    "collision": [
+      88,
+      18,
+      0,
+      -9
+    ],
+    "occluder": false,
+    "light": [
+      0.96,
+      0.8,
+      0.5,
+      0.5
+    ]
   }
 }

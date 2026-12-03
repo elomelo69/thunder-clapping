@@ -54,6 +54,10 @@ One continuous map, 80 × 56 tiles at 32 px (2560 × 1792 px).
 - **Farm (west/south):** 14 tilled plots, scarecrow, fences, workbench and a track back to the
   village. Watered plots advance one growth stage every 16 seconds.
 - **Boss clearing (far east):** frozen until the player steps into the trigger; then Gorehorn wakes.
+- **Interiors and expeditions:** the guild hall is a separate walk-in interior in the village. The
+  cave mouth east of the pond, the ruin arch in the east wood and the barrow gate in the far east
+  each load a procedurally laid out dungeon; a mossy shrine behind the pond and the reeds at the
+  water's edge hide secrets.
 
 Ground is a hand-painted tile mix: grass with seven variants, forest floor, packed dirt, cobbled
 stone, water. Edges are eroded stochastically so paths read as worn rather than drawn with a ruler.
@@ -64,7 +68,8 @@ stone, water. Edges are eroded stochastically so paths read as worn rather than 
 wake -> chores (water/plant/fertilize/harvest, feed animals, chop, mine, fish, forage)
      -> sell / daily orders / supply contract -> coins + XP
      -> craft tools, food and gear -> upgrade the farm and house
-     -> fight monsters -> guild commission -> rank up -> repeat with better gear
+     -> take guild contracts -> hunt or dungeon -> turn in -> renown + reputation
+     -> pass the rank trial -> harder contracts and dungeons -> repeat with better gear
 ```
 
 The **daily supply contract** and the **guild commission board** are the two explicit goal setters.
@@ -115,15 +120,26 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 - Dodge grants brief invulnerability and costs stamina; sprint drains it.
 - Enemies telegraph with a wind-up, then a hurtbox; hit-stop and camera shake sell impact.
 - Damage numbers, floating health bars, boss bar at the top of the screen.
-- Enemy types: goblin (fast, weak), slime (slow, tanky, low damage), ogre (heavy hitter), Gorehorn
-  (boss; ground slam with a wide shockwave). Each drops coins and a themed trophy: goblin fang,
-  slime gel, ogre horn, Gorehorn's horn.
+- Enemy types: goblin, slime, ogre and Gorehorn in the village and wood; cave slime, cave bat,
+  goblin archer, cave guardian, ruin sentinel, ruin wraith, ogre brute, barrow wraith, storm
+  champion, dungeon warden, Thunder Herald, world-breaker and exam champion in expeditions and
+  trials. Each drops coins and themed materials: goblin fang, slime gel, ogre horn, cave crystal,
+  beast hide, ruins tablet, wraith essence, ancient relic and Gorehorn's horn.
 
 ### Progression
 - XP thresholds every 45 XP; each level raises max health and attack slightly.
 - Skills unlock at levels 2–5: Power Strike, Nimble Step, Green Thumb, Thunder Fist.
-- Guild ranks: **F** (0), **E** (150), **D** (400), **C** (800), **B** (1400), **A** (2200), **S**
-  (3200) guild XP. Each commission pays guild XP and coins; ranks gate later regions.
+- Guild renown (`guild_xp`) makes a rank **eligible**; `guild_rank` is certified only by passing that
+  rank's practical trial. Requirements are renown, completed contracts, character level and gear
+  score, so neither farming nor renown alone can promote the player.
+- Trials spawn a real exam monster beside the guild and must be won without dying: two goblins
+  (Bronze), an ogre (Iron), a ruin sentinel (Silver), a dungeon warden (Gold), the Thunder Herald
+  (Platinum), and the world-breaker for S. Dying or abandoning clears the attempt.
+- Achievements (16) span harvesting, kills by family, contracts, dungeon clears, rank and secrets.
+  Titles (7) are equipped from the satchel; five grant +5–20% quest coins, Deep Delver grants +15%
+  dungeon loot, and the story title Edge Walker grants +20% quest coins.
+- Five regional reputation tracks (Ashmara, Eastwood, Deeps, Ruins, Barrow) rise from quests and
+  add a small coin bonus at turn-in; they also colour the guild ID card.
 
 ### Property and livestock
 - House tiers: Camp (30 storage), Cottage (350 c, 60), Farmhouse (900 c, 100) and Manor (1800 c,
@@ -145,7 +161,11 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 - Dialogue box with speaker name, paged text and a typewriter reveal; choices are supported by the
   box API.
 - Relationship-flavoured lines vary by story flags (before/after raid, guild member, rank).
-- NPCs are interact zones with prompt labels; no schedules yet.
+- Rin, Sable and Bram follow a four-point daily schedule between the guild, plaza, market and pond,
+  with personality lines, rivalry lines keyed to rank, and a persisted renown/contract ladder that
+  advances at midnight. Other villagers are stationary interact zones with prompt labels.
+- Secrets at the shrine and pond reeds open hidden quests; the guild board carries rumors that point
+  at those places and at dungeon entrances.
 
 ## 6. Content tables
 
@@ -176,6 +196,40 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 Five offers are posted each in-game day; only one may be active at a time. Deliveries consume the
 goods at turn-in; hunts track kills automatically.
 
+### Guild ranks
+
+| Rank | Title | Renown | Quests | Level | Gear | Trial |
+| --- | --- | --- | --- | --- | --- | --- |
+| F | Novice | 0 | 0 | 1 | 0 | Register at the guild desk |
+| E | Bronze | 150 | 3 | 3 | 6 | Slay two goblins |
+| D | Iron | 400 | 8 | 6 | 16 | Put down an ogre |
+| C | Silver | 800 | 15 | 9 | 32 | Break a ruin sentinel |
+| B | Gold | 1400 | 24 | 12 | 55 | Defeat a dungeon warden |
+| A | Platinum | 2200 | 34 | 15 | 80 | Silence the Thunder Herald |
+| S | Mythril | 3200 | 46 | 18 | 105 | Face the world-breaker |
+
+### Quests and dungeons
+
+- **Board:** up to two story chapters, three dailies (seeded per day, rank-filtered), two weeklies
+  drawn per seven-day week, hidden quests after their secret, and emergency defense contracts that
+  bypass the board. Three accepted contracts at once; abandoning one loses reputation.
+- **Objective types:** hunt (kill a monster family), gather/deliver (hand over items), travel
+  (escort a follower to a region), explore (visit a region), clear (finish a dungeon) and defend
+  (kill raiders at the gate). Rows preview tracks, reward coins/XP/renown/reputation and the rank's
+  threat description.
+- **Dungeons:**
+
+| Dungeon | Rank | Rooms | Miniboss | Rare drop | Respawn |
+| --- | --- | --- | --- | --- | --- |
+| The Whispering Cave | F | 6 | The Cave Guardian | Cave Crystal | 2 days |
+| The Sunken Court | C | 6 | Court Warden | Ancient Relic | 3 days |
+| The Storm Barrow | B | 6 | The Thunder Herald | Wraith Essence | 4 days |
+
+- Layout: a 41 × 27 grid, six 9 × 6 chambers, three-tile gaps and L-corridors, seeded by dungeon
+  and day. Chests (one rare in the last room), spike traps, a miniboss and an always-open exit;
+  completion pays coins, XP, renown and the rare material, and enemies/chests re-arm after the
+  respawn timer. Player death revives at the dungeon entrance, never outside it.
+
 ### Skills
 
 | Level | Skill | Effect |
@@ -199,8 +253,9 @@ goods at turn-in; hunts track kills automatically.
 
 ## 8. UX rules
 
-- The HUD shows health, stamina, level, coins, day/time, weather, tracked objective (hidden when
-  empty), interaction prompt, toasts and boss health.
+- The HUD shows health, stamina, level, coins, day/time, weather, up to three live contracts (plus
+  an active promotion trial), the story objective when no contracts are tracked, interaction prompt,
+  toasts and boss health.
 - `E` always means "do the obvious thing here": talk, shop, craft, read the board, till, plant,
   water, harvest, chop, mine, gather.
 - Panels pause the world; `Esc` backs out one level at a time.
@@ -211,7 +266,10 @@ goods at turn-in; hunts track kills automatically.
 
 One JSON slot in `user://` plus settings in `user://settings.cfg`. Persisted: position, health,
 stamina, coins, inventory, level/XP/skills, day/time/weather, story flags, farm plots (including
-soil and fertilizer), kill counts, deaths, equipment slots, guild XP/commissions/active
+soil and fertilizer), kill counts, deaths, equipment slots, guild rank/renown/commissions/active
 commission, supply contract, checkpoint, house level, farm expansion, buildings, storage,
-livestock, market stock/heat, daily orders, ledger and crafting XP. Quick save/load uses the same
-slot; the schema version stays at 2 and all Phase 5 fields are optional on load.
+livestock, market stock/heat, daily orders, ledger, crafting XP, the Phase 6 quest log and board,
+completed quests, exam, achievements, titles, regional reputation, dungeon state (chests, rooms,
+cleared day, runs, miniboss), stat counters, secrets, rival ladder, pending defense, visited
+regions and escort. Quick save/load uses the same slot; the schema version stays at 2 and all
+Phase 5 and Phase 6 fields are optional on load.

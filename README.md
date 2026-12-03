@@ -8,8 +8,9 @@ called Talukdar, and is carried to the remote village of **Ashmara**. There he l
 chop wood, trade, and eventually to fight — first to defend the village from a goblin raid, then
 as a commissioned adventurer of the guild.
 
-The game is a single seamless map with an elevated, Pokémon-style camera: forest, village, farm and
-a boss clearing beyond the eastern woods, all in one continuous world.
+The forest, village, farm and boss clearing form one continuous outdoor map with an elevated,
+Pokémon-style camera. The Adventurers' Guild hall and the three dungeons are separate interiors
+entered through the hall door and the cave mouth, ruin arch and barrow gate.
 
 ## Requirements
 
@@ -48,8 +49,8 @@ the top panel.
 
 ## What is in the build
 
-- Continuous 80 × 56 tile world: forest, village of Ashmara, farm field, guild hall, eastern
-  woods with a boss clearing.
+- Continuous 80 × 56 tile world: forest, village of Ashmara, farm field, guild hall façade,
+  eastern woods with a boss clearing.
 - Opening cinematic prologue (poverty, storm, lightning) that flows into the forest awakening,
   meeting Talukdar, walking to the village and receiving hoe, watering can and seeds.
 - Farming: nine crops (rice, wheat, potato, carrot, tomato, cabbage, onion, pumpkin and moonbell),
@@ -77,12 +78,32 @@ the top panel.
 - Equipment slots for weapon and armour, defence that reduces incoming damage, and monster loot
   (goblin fangs, slime gel, ogre horns, Gorehorn's trophy).
 - Combat: light/heavy combos, stamina, dodge i-frames, hit-stop, screen shake, damage numbers,
-  enemy wind-ups, health bars; goblins, slimes, ogres and the boss **Gorehorn**.
-- Progression: XP and levels, four unlockable skills, guild XP with **F → E → D → C → B → A → S**
-  ranks, monster-kill tracking.
-- Adventurers' guild: Receptionist Lina handles registration at the hall; five rotating
-  commissions (monster hunts and resource deliveries), one active at a time, coin + XP + guild XP
-  rewards and rank-ups.
+  enemy wind-ups, health bars; goblins, slimes, ogres, the boss **Gorehorn**, and Phase 6's cave
+  slimes, bats, goblin archers, ruin sentinels, wraiths, ogre brutes, storm champions, dungeon
+  wardens and the Thunder Herald.
+- Progression: XP and levels, five attributes and four unlockable skills, guild renown with
+  **F → E → D → C → B → A → S** ranks, monster-kill tracking, achievements, titles and regional
+  reputation.
+- Adventurers' guild: Receptionist Lina handles registration at the hall and keeps the old
+  five-commission board running (one active at a time).
+- Guild hall interior: a walk-in hall with reception, the guildmaster's station, quest board,
+  quartermaster and three adventurer NPCs. The personal ID card shows rank, missions, renown,
+  reputation, achievements, titles and the next promotion checklist. Rank is certified, not
+  bought: each trial spawns a real exam monster outside the hall and must be won without dying.
+- Quest board: nine story chapters, twelve daily and six weekly commissions, four hidden quests
+  and emergency village-defense contracts covering hunts, gathering, delivery, escort, dungeon
+  clears, exploration and defense. Every offer previews difficulty, coin/XP/renown/reputation
+  rewards; up to three contracts are tracked live in the HUD; abandoning one costs reputation.
+- Dungeons: the Whispering Cave, the Sunken Court and the Storm Barrow, each a procedurally laid
+  out room-and-corridor map with a fixed seed. Common and rare chests, spike traps, a miniboss and
+  an always-open exit; clearing pays coins, XP, renown and a rare material, and chests, enemies and
+  the miniboss return on a per-dungeon day timer.
+- Living world: Rin the brash rival, Sable the nightblade and Bram the shield-bearer keep daily
+  schedules between the guild, plaza, market and pond, comment on your rank, trade rumors and form
+  a rival ladder. A mossy shrine and pond reeds hide secrets that open hidden quests.
+- RPG depth: 13 new monster types with themed drops, seven crafting materials, six rare equipment
+  pieces and six new workbench/forge recipes. Titles grant real coin or dungeon-loot bonuses, and
+  regional reputation raises quest pay.
 - Story events: goblin raid after two harvests (five raiders), guild invitation after the raid,
   boss encounter in the eastern clearing, region progression flags.
 - Day/night cycle (3-minute days) with dynamic lighting, plus clear / rain / storm weather with
@@ -122,6 +143,7 @@ python tools/gen_actors.py       # actor sheets + JSON metadata
 python tools/gen_world.py        # terrain, props, FX, UI atlases
 python tools/gen_fantasy_art.py  # soil, crops, scarecrow, stall, board, workbench, icons
 python tools/gen_audio.py        # music, ambience and SFX
+python tools/gen_phase6_art.py   # guild/dungeon props, materials and rare gear
 ```
 
 They overwrite files in `assets/` deterministically (each generator seeds its own RNG), so the
@@ -133,7 +155,7 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-630 automated checks cover autoload registration, game state, content data, generated assets and
+1,227 automated checks cover autoload registration, game state, content data, generated assets and
 per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
 stamina costs, arrow projectiles and input-driven combo/parry/bow/boss-transition paths), attributes
 and skill points, monster alert/retreat states and boss phase escalation, the nine crops and their
@@ -143,8 +165,12 @@ trades, property tiers, livestock feeding and production, farming-to-market cycl
 commissions (hunts and deliveries), commissions surviving midnight, equipment, irrigation, save
 reliability (backup rotation, corrupt or invalid primary fallback, transaction validation,
 pre-Phase-4 and pre-Phase-5 saves), settings defaults and persistence, movement, guild registration,
-panel and dialogue movement locks, panel construction and full world assembly. The runner exits 0
-on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not covered.
+panel and dialogue movement locks, panel construction and full world assembly. Phase 6 adds rank requirements and exam issuing,
+completion and death, quest accept/cancel/turn-in, daily and weekly rollover, emergency defense,
+hidden quests and secrets, dungeon generation and unlocks, chests, traps, minibosses, completion
+and respawn, achievements/titles/reputation, save round-trip and legacy-save compatibility, a
+32-day farming economy stress run, and world checks for the new expedition anchors and adventurer
+schedules. The runner exits 0 on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not covered.
 
 ## Screenshots
 
@@ -165,6 +191,15 @@ Phase 5 captures (also in `docs/screenshots/`):
 - `phase5_kitchen.png` — the kitchen recipe list with ingredient counts and crafting level.
 - `phase5_home.png` — the Cottage panel: house upgrade, south field, coop/barn and livestock.
 
+Phase 6 captures (also in `docs/screenshots/`):
+
+- `phase6_guild_exterior.png` — the guild hall front in Ashmara with the adventurer NPCs outside.
+- `phase6_guild_hall.png` — the guild hall interior: reception desk, quest board, benches and three
+  adventurers.
+- `phase6_guild_panel.png` — the ID card, rank D promotion checklist, live contracts and rewards.
+- `phase6_dungeon.png` — the Whispering Cave miniboss room with a chest, minions, the guardian and
+  the exit objective.
+
 ## Documentation
 
 - `GAME_DESIGN.md` — world, story, systems, progression and content tables.
@@ -181,7 +216,13 @@ Phase 5 captures (also in `docs/screenshots/`):
   by hand to judge whether the pacing feels right.
 - The prologue and guild registration are written and load, but the full input-driven sequence has
   not been played end-to-end (see `TEST_REPORT.md`).
-- NPCs are stationary; there are no schedules or walk cycles in the village yet.
+- NPC schedules are a small four-point daily route (guild, plaza, market, pond), not full
+  pathfinding; villagers other than the three guild adventurers remain stationary.
+- No one has hand-played the three dungeons, a full quest chain or a promotion exam from start to
+  finish. Generation, state transitions and rewards are asserted headlessly, and the captures show
+  prepared states, not a played session.
+- The multi-season economy check is a 32-day arithmetic simulation of farming, selling and buying;
+  it catches runaway inflation and negative inventories but does not judge fun or pacing.
 - Enemy navigation is direct steering, not navmesh pathfinding, so dense tree clusters can snag them.
 - One save slot; no cloud or per-character saves.
 - Keyboard + mouse only; no gamepad mapping yet.

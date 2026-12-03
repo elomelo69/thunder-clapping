@@ -13,6 +13,10 @@ signal settings_changed
 signal attributes_changed
 signal property_changed
 signal market_changed
+signal quest_changed
+signal rank_changed(letter: String)
+signal rank_exam_started(kind: String, count: int)
+signal achievement_unlocked(achievement_id: String)
 
 const SETTINGS_PATH := "user://settings.cfg"
 const DEFAULT_MUSIC_VOLUME := 0.35
@@ -26,16 +30,6 @@ const ATTRIBUTE_NAMES := {
 	"strength": "Strength", "agility": "Agility", "vitality": "Vitality",
 	"endurance": "Endurance", "intelligence": "Intelligence",
 }
-
-const RANKS := [
-	{"name": "F", "xp": 0},
-	{"name": "E", "xp": 150},
-	{"name": "D", "xp": 400},
-	{"name": "C", "xp": 800},
-	{"name": "B", "xp": 1400},
-	{"name": "A", "xp": 2200},
-	{"name": "S", "xp": 3200},
-]
 
 const SKILLS := {
 	2: "Power Strike",
@@ -119,10 +113,34 @@ var deaths: int = 0
 var equipment: Dictionary = {"weapon": "", "armor": ""}
 
 # --- guild
+## Renown is the currency of reputation; a rank is a licence earned in an
+## examination. Both are stored so promotion can never be bought with XP.
 var guild_xp: int = 0
+var guild_rank: int = 0
 var commissions: Array = []
 var active_commission_id: String = ""
 var contract: Dictionary = {}
+
+# --- phase 6: quests, ranks, dungeons, titles and the living guild
+var quests: Array = []
+var quest_board: Array = []
+var completed_quests: Array = []
+var quest_week: int = 0
+var exam: Dictionary = {}
+var achievements: Array = []
+var titles: Array = ["storm_touched"]
+var active_title: String = "storm_touched"
+var reputation: Dictionary = {}
+var dungeon_state: Dictionary = {}
+var stats: Dictionary = {}
+var secrets_found: Array = []
+var rival: Dictionary = {}
+var pending_defense: Dictionary = {}
+var visited_regions: Dictionary = {}
+var escort: Dictionary = {}
+var dungeon_id: String = ""
+var dungeon_return: Vector2 = Vector2.ZERO
+var _achievement_busy := false
 
 # --- phase 5: property, production and the village economy
 var house_level: int = 0
@@ -230,6 +248,7 @@ func start_new_run() -> void:
 	deaths = 0
 	equipment = {"weapon": "", "armor": ""}
 	guild_xp = 0
+	guild_rank = 0
 	active_commission_id = ""
 	commissions = []
 	contract = {}
@@ -245,6 +264,7 @@ func start_new_run() -> void:
 	ledger_yesterday = _blank_ledger()
 	daily_orders = VillageMarket.build_orders(day)
 	_animal_serial = 0
+	control_reset()
 	_refresh_contract()
 	inventory_changed.emit()
 	coins_changed.emit()
@@ -262,6 +282,8 @@ func add_item(id: String, amount: int = 1) -> void:
 	if amount <= 0:
 		return
 	inventory[id] = int(inventory.get(id, 0)) + amount
+	if bool(ItemDB.get_item(id).get("rare", false)):
+		stats["rare_materials"] = int(stats.get("rare_materials", 0)) + amount
 	inventory_changed.emit()
 
 
@@ -390,34 +412,761 @@ func has_skill(skill_name: String) -> bool:
 
 
 func rank_name() -> String:
-	var r: String = "F"
-	for entry: Dictionary in RANKS:
-		if guild_xp >= int(entry["xp"]):
-			r = String(entry["name"])
-	return r
+	return QuestDB.rank_letter(guild_rank)
+
+
+func rank_title() -> String:
+	return String(QuestDB.rank_info(guild_rank).get("title", "Novice"))
 
 
 func rank_index() -> int:
+	return guild_rank
+
+
+func at_max_rank() -> bool:
+	return guild_rank >= QuestDB.RANK_ORDER.size() - 1
+
+
+func next_rank_xp() -> int:
+	if at_max_rank():
+		return guild_xp
+	return int(QuestDB.rank_info(guild_rank + 1).get("renown", 0))
+
+
+func renown_into_rank() -> int:
+	if at_max_rank():
+		return 0
+	var floor_value := int(QuestDB.rank_info(guild_rank).get("renown", 0))
+	return maxi(0, guild_xp - floor_value)
+
+
+func add_guild_xp(amount: int) -> void:
+	if amount <= 0:
+		return
+	guild_xp += amount
+	quest_changed.emit()
+	if can_take_rank_exam() and exam.is_empty():
+		notify("A promotion trial is waiting at the guild.")
+
+
+## Gear is a real gate for dangerous ranks: weapon attack and armour defence
+## weigh heavily, rares count extra and levels round out the score.
+func gear_score() -> int:
+	var total := level * 2
+	var weapon := String(equipment.get("weapon", ""))
+	var armor := String(equipment.get("armor", ""))
+	if weapon != "" and item_count(weapon) > 0:
+		total += int(round(float(ItemDB.get_item(weapon).get("attack", 0.0)) * 4.0))
+		if bool(ItemDB.get_item(weapon).get("rare", false)):
+			total += 8
+	if armor != "" and item_count(armor) > 0:
+		total += int(round(float(ItemDB.get_item(armor).get("defense", 0.0)) * 4.0))
+		if bool(ItemDB.get_item(armor).get("rare", false)):
+			total += 8
+	return total
+
+
+func next_rank_requirements() -> Dictionary:
+	if at_max_rank():
+		return {}
+	return QuestDB.rank_info(guild_rank + 1)
+
+
+func rank_requirement_status() -> Array:
+	if at_max_rank():
+		return [{"text": "Mythril: the highest guild rank", "met": true}]
+	var info := QuestDB.rank_info(guild_rank + 1)
+	var need_renown := int(info.get("renown", 0))
+	var need_quests := int(info.get("quests", 0))
+	var need_level := int(info.get("level", 1))
+	var need_gear := int(info.get("gear", 0))
+	return [
+		{"text": "Renown %d / %d" % [guild_xp, need_renown],
+		 "met": guild_xp >= need_renown},
+		{"text": "Quests completed %d / %d" % [int(stats.get("quests_done", 0)), need_quests],
+		 "met": int(stats.get("quests_done", 0)) >= need_quests},
+		{"text": "Level %d / %d" % [level, need_level],
+		 "met": level >= need_level},
+		{"text": "Gear score %d / %d" % [gear_score(), need_gear],
+		 "met": gear_score() >= need_gear},
+	]
+
+
+func can_take_rank_exam() -> bool:
+	if at_max_rank() or not exam.is_empty():
+		return false
+	for row: Dictionary in rank_requirement_status():
+		if not bool(row.get("met", false)):
+			return false
+	return true
+
+
+func begin_rank_exam() -> bool:
+	if not can_take_rank_exam():
+		return false
+	var info := QuestDB.rank_info(guild_rank + 1)
+	exam = {"rank": guild_rank + 1, "kind": String(info.get("exam_kind", "")),
+		"target": int(info.get("exam_kills", 0)), "kills": 0, "day": day}
+	rank_exam_started.emit(String(exam["kind"]), int(exam["target"]))
+	quest_changed.emit()
+	notify("Promotion trial begun: %s" % String(info.get("exam", "")))
+	return true
+
+
+func exam_kind() -> String:
+	return String(exam.get("kind", ""))
+
+
+func exam_target() -> int:
+	return int(exam.get("target", 0))
+
+
+func exam_progress() -> int:
+	return int(exam.get("kills", 0))
+
+
+func exam_ready() -> bool:
+	return not exam.is_empty() and exam_progress() >= exam_target()
+
+
+func complete_rank_exam() -> bool:
+	if not exam_ready():
+		return false
+	var next_rank := int(exam.get("rank", 1))
+	guild_rank = clampi(next_rank, 0, QuestDB.RANK_ORDER.size() - 1)
+	exam = {}
+	add_coins(QuestDB.EXAM_REWARD_COINS)
+	record_income(QuestDB.EXAM_REWARD_COINS, "rank trial")
+	add_xp(90)
+	stats["guild_rank"] = guild_rank
+	rank_changed.emit(rank_name())
+	check_achievements()
+	quest_changed.emit()
+	notify("Rank %s certified. New contracts are open." % rank_name())
+	return true
+
+
+func abandon_rank_exam() -> void:
+	if exam.is_empty():
+		return
+	exam = {}
+	notify("Promotion trial abandoned. You may try again.")
+	quest_changed.emit()
+
+
+# ------------------------------------------------------------------ quests
+func _main_requires_met(def: Dictionary) -> bool:
+	for req: String in def.get("requires", []):
+		if not completed_quests.has(req):
+			return false
+	return true
+
+
+func _unlocked_rank(letter: String) -> bool:
+	return QuestDB.rank_index(letter) <= guild_rank
+
+
+static func _shuffle(items: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(items.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp: Variant = items[i]
+		items[i] = items[j]
+		items[j] = tmp
+
+
+## The board is rebuilt from rank, day and discovery state every morning.
+## Daily offers are seeded by the day so a reload does not reroll them.
+func _refresh_quest_board() -> void:
+	quest_board = []
+	quest_week = int((maxi(1, day) - 1) / 7)
+
+	var main_open := 0
+	for def: Dictionary in QuestDB.QUESTS:
+		if String(def.get("type", "")) != "main":
+			continue
+		if completed_quests.has(String(def["id"])) or not _main_requires_met(def):
+			continue
+		if not _unlocked_rank(String(def.get("rank", "F"))):
+			continue
+		quest_board.append(QuestDB.instance(def))
+		main_open += 1
+		if main_open >= 2:
+			break
+
+	var daily_pool: Array = []
+	for def: Dictionary in QuestDB.QUESTS:
+		if String(def.get("type", "")) == "daily" \
+				and _unlocked_rank(String(def.get("rank", "F"))):
+			daily_pool.append(def)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9001 + maxi(1, day) * 131
+	_shuffle(daily_pool, rng)
+	for i in mini(4, daily_pool.size()):
+		var def: Dictionary = daily_pool[i]
+		quest_board.append(QuestDB.instance(def,
+			"d%d_%s" % [day, String(def["id"])]))
+
+	var weekly_pool: Array = []
+	for def: Dictionary in QuestDB.QUESTS:
+		if String(def.get("type", "")) == "weekly" \
+				and _unlocked_rank(String(def.get("rank", "F"))):
+			weekly_pool.append(def)
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = 4242 + quest_week * 313
+	_shuffle(weekly_pool, wrng)
+	for i in mini(2, weekly_pool.size()):
+		var def: Dictionary = weekly_pool[i]
+		quest_board.append(QuestDB.instance(def,
+			"w%d_%s" % [quest_week, String(def["id"])]))
+
+	for secret_id: String in secrets_found:
+		var secret: Dictionary = QuestDB.SECRETS.get(secret_id, {})
+		var quest_id := String(secret.get("quest", ""))
+		if quest_id == "" or completed_quests.has(quest_id):
+			continue
+		var def := QuestDB.quest_by_id(quest_id)
+		if not def.is_empty():
+			quest_board.append(QuestDB.instance(def))
+	quest_changed.emit()
+
+
+func is_quest_offered(quest_key: String) -> bool:
+	for q: Dictionary in quest_board:
+		if String(q.get("qid", "")) == quest_key or String(q.get("id", "")) == quest_key:
+			return true
+	return false
+
+
+func offer_for(quest_key: String) -> Dictionary:
+	for q: Dictionary in quest_board:
+		if String(q.get("qid", "")) == quest_key or String(q.get("id", "")) == quest_key:
+			return q
+	return {}
+
+
+func active_quest(quest_key: String) -> Dictionary:
+	for q: Dictionary in quests:
+		if String(q.get("qid", "")) == quest_key or String(q.get("id", "")) == quest_key:
+			return q
+	return {}
+
+
+func active_quest_count() -> int:
+	return quests.size()
+
+
+func quest_display_kind(kind: String) -> String:
+	var words := kind.replace("_", " ").capitalize()
+	return words
+
+
+func quest_log_limit() -> int:
+	return 3
+
+
+func accept_quest(quest_key: String) -> bool:
+	if quests.size() >= quest_log_limit():
+		return false
+	var offer := offer_for(quest_key)
+	if offer.is_empty():
+		return false
+	var def_id := String(offer.get("id", ""))
+	if not active_quest(def_id).is_empty():
+		return false
+	if completed_quests.has(def_id):
+		return false
+	if not _unlocked_rank(String(offer.get("rank", "F"))):
+		return false
+	var inst := QuestDB.instance(QuestDB.quest_by_id(def_id), String(offer["qid"]))
+	inst["accepted_day"] = day
+	inst["week"] = quest_week
+	quests.append(inst)
+	if String(inst.get("objective", "")) == "travel":
+		escort = {"quest": String(inst["qid"]),
+			"name": String(inst.get("escort_name", "Traveller")), "active": true}
+	objective = QuestDB.objective_text(inst)
+	objective_changed.emit(objective)
+	quest_changed.emit()
+	notify("Quest accepted: %s" % String(inst.get("title", "")))
+	return true
+
+
+func cancel_quest(quest_key: String) -> bool:
+	var q := active_quest(quest_key)
+	if q.is_empty():
+		return false
+	quests.erase(q)
+	if String(escort.get("quest", "")) == String(q.get("qid", "")):
+		escort = {}
+	stats["quests_cancelled"] = int(stats.get("quests_cancelled", 0)) + 1
+	objective = "Take a contract from the guild board." if quests.is_empty() else objective
+	quest_changed.emit()
+	objective_changed.emit(objective)
+	notify("Quest abandoned. No penalty; the board keeps the offer.")
+	return true
+
+
+func quest_progress(q: Dictionary) -> int:
+	match String(q.get("objective", "hunt")):
+		"gather", "deliver":
+			return mini(item_count(String(q.get("item", ""))), int(q.get("amount", 1)))
+		"clear":
+			var id := String(q.get("dungeon", ""))
+			return 1 if dungeon_cleared(id) else 0
+		"travel":
+			return 1 if bool(visited_regions.get(String(q.get("place", "")), false)) else 0
+	return int(q.get("progress", 0))
+
+
+func quest_target(q: Dictionary) -> int:
+	match String(q.get("objective", "hunt")):
+		"gather", "deliver":
+			return int(q.get("amount", 1))
+		"clear", "travel":
+			return 1
+	return int(q.get("target", 1))
+
+
+func quest_ready(q: Dictionary) -> bool:
+	return quest_progress(q) >= quest_target(q)
+
+
+func quest_coin_multiplier() -> float:
+	return 1.0 + title_coin_bonus()
+
+
+func turn_in_quest(quest_key: String) -> Dictionary:
+	var q := active_quest(quest_key)
+	if q.is_empty() or not quest_ready(q):
+		return {}
+	var objective_kind := String(q.get("objective", "hunt"))
+	if objective_kind == "gather" or objective_kind == "deliver":
+		if not remove_item(String(q["item"]), int(q["amount"])):
+			return {}
+	var coins_paid := int(round(float(q.get("coins", 0)) * quest_coin_multiplier()))
+	coins_paid += int(round(float(int(q.get("coins", 0))) * total_reputation() * 0.001))
+	hide_quest(q)
+	add_coins(coins_paid)
+	record_income(coins_paid, "quest")
+	add_guild_xp(int(q.get("gxp", 0)))
+	add_xp(int(q.get("xp", 0)))
+	add_reputation(q.get("rep", {}))
+	stats["quests_done"] = int(stats.get("quests_done", 0)) + 1
+	var type := String(q.get("type", "daily"))
+	if type in ["main", "hidden", "emergency"]:
+		if not completed_quests.has(String(q["id"])):
+			completed_quests.append(String(q["id"]))
+	if String(escort.get("quest", "")) == String(q.get("qid", "")):
+		escort = {}
+	quests.erase(q)
+	objective = "Take a new contract from the guild board." if quests.is_empty() else objective
+	_refresh_quest_board()
+	quest_changed.emit()
+	objective_changed.emit(objective)
+	check_achievements()
+	notify("Quest complete: %s  +%d c" % [String(q.get("title", "")), coins_paid])
+	var result: Dictionary = q.duplicate(true)
+	result["paid"] = coins_paid
+	return result
+
+
+## Legacy commissions and new quests share the same disappearance path.
+func hide_quest(q: Dictionary) -> void:
+	if String(q.get("type", "")) == "emergency":
+		pending_defense = {}
+
+
+func register_region(region: String) -> void:
+	if region == "":
+		return
+	visited_regions[region] = true
+	for q: Dictionary in quests:
+		if String(q.get("objective", "")) == "travel" \
+				and String(q.get("place", "")) == region and quest_ready(q):
+			notify("Escort delivered. Report back at the guild.")
+	quest_changed.emit()
+
+
+func add_reputation(values: Dictionary) -> void:
+	for region: String in values:
+		reputation[region] = int(reputation.get(region, 0)) + int(values[region])
+	quest_changed.emit()
+
+
+func reputation_of(region: String) -> int:
+	return int(reputation.get(region, 0))
+
+
+func total_reputation() -> int:
+	var total := 0
+	for region: String in reputation:
+		total += int(reputation[region])
+	return total
+
+
+func discover_secret(secret_id: String) -> bool:
+	if secrets_found.has(secret_id):
+		return false
+	if not QuestDB.SECRETS.has(secret_id):
+		return false
+	secrets_found.append(secret_id)
+	var secret: Dictionary = QuestDB.SECRETS[secret_id]
+	add_guild_xp(30)
+	add_xp(25)
+	_refresh_quest_board()
+	notify("Discovery: %s. A hidden contract is on the board." % String(secret.get("name", "")))
+	return true
+
+
+func secret_found(secret_id: String) -> bool:
+	return secrets_found.has(secret_id)
+
+
+# -------------------------------------------------------- emergency defense
+func maybe_start_defense() -> bool:
+	if not bool(flags.get("guild_joined", false)) or not pending_defense.is_empty():
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = day * 977 + 11
+	if rng.randf() > 0.22:
+		return false
+	return start_defense_event(4 + guild_rank)
+
+
+func start_defense_event(target: int) -> bool:
+	if not pending_defense.is_empty():
+		return false
+	var quest_id := "defend_%d" % day
+	var rank_letter := rank_name()
+	var def := {"id": quest_id, "title": "Emergency: Raiders at the Gate",
+		"type": "emergency", "rank": rank_letter, "objective": "defend",
+		"target": maxi(3, target), "region": "ashmara",
+		"desc": "Raiders are at the gate. The guild pays for every one you put down.",
+		"coins": 90 + guild_rank * 70, "gxp": 60 + guild_rank * 40,
+		"xp": 40 + guild_rank * 25, "rep": {"ashmara": 8}}
+	var inst := QuestDB.instance(def, quest_id)
+	inst["accepted_day"] = day
+	quests.append(inst)
+	pending_defense = {"day": day, "quest": quest_id,
+		"target": int(inst["target"]), "kills": 0}
+	objectif_changed_safe(inst)
+	quest_changed.emit()
+	notify("EMERGENCY: raiders at the gate! Defend Ashmara.")
+	return true
+
+
+func objectif_changed_safe(q: Dictionary) -> void:
+	if objective == "" or quests.size() == 1:
+		objective = QuestDB.objective_text(q)
+		objective_changed.emit(objective)
+
+
+func defense_pending() -> bool:
+	return not pending_defense.is_empty()
+
+
+func defense_target() -> int:
+	return int(pending_defense.get("target", 0))
+
+
+func defense_kills() -> int:
+	return int(pending_defense.get("kills", 0))
+
+
+func note_defense_kill() -> void:
+	if pending_defense.is_empty():
+		return
+	pending_defense["kills"] = int(pending_defense.get("kills", 0)) + 1
+	if defense_kills() >= defense_target():
+		notify("The raid is broken. Report to the guild for payment.")
+	quest_changed.emit()
+
+
+# --------------------------------------------------------------- achievements
+func stat_value(key: String) -> int:
+	match key:
+		"harvests":
+			return int(stats.get("harvests", 0))
+		"kills":
+			return int(stats.get("kills", 0))
+		"slime_kills":
+			return int(killed.get("slime", 0)) + int(killed.get("cave_slime", 0))
+		"goblin_kills":
+			return int(killed.get("goblin", 0)) + int(killed.get("goblin_archer", 0))
+		"ogre_kills":
+			return int(killed.get("ogre", 0)) + int(killed.get("ogre_brute", 0))
+		"quests_done":
+			return int(stats.get("quests_done", 0))
+		"dungeons_cleared":
+			return int(stats.get("dungeons_cleared", 0))
+		"guild_rank":
+			return guild_rank
+		"crafts":
+			return int(stats.get("crafts", 0))
+		"coins_earned":
+			return int(stats.get("coins_earned", 0))
+		"rare_materials":
+			return int(stats.get("rare_materials", 0))
+		"level":
+			return level
+	return 0
+
+
+func check_achievements() -> Array:
+	if _achievement_busy:
+		return []
+	_achievement_busy = true
+	var unlocked: Array = []
+	for a: Dictionary in QuestDB.ACHIEVEMENTS:
+		var id := String(a["id"])
+		if achievements.has(id):
+			continue
+		if stat_value(String(a["stat"])) >= int(a["value"]):
+			achievements.append(id)
+			unlocked.append(id)
+			notify("Achievement: %s" % String(a["name"]))
+			achievement_unlocked.emit(id)
+			for t: Dictionary in QuestDB.TITLES:
+				if String(t.get("achievement", "")) == id \
+						and not titles.has(String(t["id"])):
+					titles.append(String(t["id"]))
+					notify("Title unlocked: %s" % String(t["name"]))
+	_achievement_busy = false
+	return unlocked
+
+
+func title_unlocked(title_id: String) -> bool:
+	return titles.has(title_id)
+
+
+func equip_title(title_id: String) -> bool:
+	if not titles.has(title_id):
+		return false
+	active_title = title_id
+	quest_changed.emit()
+	notify("Title equipped: %s" % active_title_name())
+	return true
+
+
+func active_title_name() -> String:
+	return String(QuestDB.title_by_id(active_title).get("name", "The Storm-Touched"))
+
+
+func title_coin_bonus() -> float:
+	match active_title:
+		"slimebane", "goblin_bane":
+			return 0.05
+		"ogre_slayer":
+			return 0.08
+		"guild_veteran":
+			return 0.10
+		"edge_walker":
+			return 0.20
+	return 0.0
+
+
+func title_dungeon_bonus() -> float:
+	return 0.15 if active_title == "deep_delver" else 0.0
+
+
+func record_harvest() -> void:
+	stats["harvests"] = int(stats.get("harvests", 0)) + 1
+	check_achievements()
+
+
+# ------------------------------------------------------------------ dungeons
+func dungeon_info(id: String) -> Dictionary:
+	return QuestDB.DUNGEONS.get(id, {})
+
+
+func dungeon_unlocked(id: String) -> bool:
+	var info := dungeon_info(id)
+	if info.is_empty():
+		return false
+	return _unlocked_rank(String(info.get("rank", "F")))
+
+
+func dungeon_state_for(id: String) -> Dictionary:
+	if not dungeon_state.has(id):
+		dungeon_state[id] = {"cleared": false, "cleared_day": 0,
+			"chests": [], "rooms": [], "miniboss": false, "runs": 0}
+	var state: Dictionary = dungeon_state[id]
+	for key: String in ["cleared", "cleared_day", "chests", "rooms", "miniboss", "runs"]:
+		if not state.has(key):
+			state[key] = false if key in ["cleared", "miniboss"] else (
+				0 if key in ["cleared_day", "runs"] else [])
+	return state
+
+
+func dungeon_cleared(id: String) -> bool:
+	return bool(dungeon_state_for(id).get("cleared", false))
+
+
+func dungeon_respawn_ready(id: String) -> bool:
+	var state := dungeon_state_for(id)
+	if not bool(state.get("cleared", false)):
+		return true
+	var info := dungeon_info(id)
+	return day - int(state.get("cleared_day", 0)) >= int(info.get("respawn_days", 2))
+
+
+## Fresh enemies after the respawn window; completion and chests stay spent.
+func reset_dungeon_for_respawn(id: String) -> void:
+	var state := dungeon_state_for(id)
+	state["rooms"] = []
+	state["miniboss"] = false
+	quest_changed.emit()
+
+
+func dungeon_room_marked(id: String, room_key: String) -> bool:
+	return (dungeon_state_for(id).get("rooms", []) as Array).has(room_key)
+
+
+func mark_dungeon_room(id: String, room_key: String) -> void:
+	var state := dungeon_state_for(id)
+	var rooms: Array = state.get("rooms", [])
+	if rooms.has(room_key):
+		return
+	rooms.append(room_key)
+	state["rooms"] = rooms
+	quest_changed.emit()
+
+
+func dungeon_chest_looted(id: String, chest_key: String) -> bool:
+	return (dungeon_state_for(id).get("chests", []) as Array).has(chest_key)
+
+
+## Chest loot is paid once per chest key, so re-entering cannot farm it.
+func loot_dungeon_chest(id: String, chest_key: String, rare: bool) -> Dictionary:
+	var state := dungeon_state_for(id)
+	var chests: Array = state.get("chests", [])
+	if chests.has(chest_key):
+		return {}
+	chests.append(chest_key)
+	state["chests"] = chests
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(chest_key) + day * 17
+	var table: Dictionary = QuestDB.CHEST_LOOT.get("rare" if rare else "common", {})
+	var gained: Dictionary = {}
+	var ids: Array = table.keys()
+	ids.sort()
+	for item_id: String in ids:
+		if rng.randf() <= float(table[item_id]):
+			var amount := 1 if not rare else rng.randi_range(1, 2)
+			add_item(item_id, amount)
+			gained[item_id] = amount
+	var coins := rng.randi_range(12, 28) if not rare else rng.randi_range(40, 70)
+	add_coins(coins)
+	record_income(coins, "dungeon chest")
+	gained["coins"] = coins
+	for item_id: String in gained:
+		if item_id != "coins" and bool(ItemDB.get_item(item_id).get("rare", false)):
+			stats["rare_materials"] = int(stats.get("rare_materials", 0)) + int(gained[item_id])
+	check_achievements()
+	quest_changed.emit()
+	return gained
+
+
+func dungeon_miniboss_defeated(id: String) -> void:
+	var state := dungeon_state_for(id)
+	state["miniboss"] = true
+	quest_changed.emit()
+
+
+func miniboss_defeated(id: String) -> bool:
+	return bool(dungeon_state_for(id).get("miniboss", false))
+
+
+## A dungeon pays its completion bounty once. Re-clearing after the respawn
+## window still gives kills and chests, never a second bounty.
+func complete_dungeon(id: String) -> Dictionary:
+	var info := dungeon_info(id)
+	if info.is_empty():
+		return {}
+	var state := dungeon_state_for(id)
+	if bool(state.get("cleared", false)):
+		return {}
+	state["cleared"] = true
+	state["cleared_day"] = day
+	state["runs"] = int(state.get("runs", 0)) + 1
+	var coins := int(round(float(info.get("reward_coins", 0)) * (1.0 + title_dungeon_bonus())))
+	add_coins(coins)
+	record_income(coins, "dungeon")
+	add_guild_xp(int(info.get("reward_gxp", 0)))
+	add_xp(int(info.get("reward_xp", 0)))
+	var rare := String(info.get("rare", ""))
+	if rare != "":
+		add_item(rare, 1)
+	stats["dungeons_cleared"] = int(stats.get("dungeons_cleared", 0)) + 1
+	add_reputation({String(info.get("region", "ashmara")): 6})
+	quest_changed.emit()
+	check_achievements()
+	notify("Dungeon cleared: %s  +%d c" % [String(info.get("name", id)), coins])
+	return {"coins": coins, "rare": rare, "gxp": int(info.get("reward_gxp", 0)),
+		"xp": int(info.get("reward_xp", 0))}
+
+
+func rival_rank() -> int:
+	var renown := int(rival.get("renown", 0))
 	var idx := 0
-	for i in RANKS.size():
-		if guild_xp >= int(RANKS[i]["xp"]):
+	for i in QuestDB.RANKS.size():
+		if renown >= int(QuestDB.RANKS[i]["renown"]):
 			idx = i
 	return idx
 
 
-func next_rank_xp() -> int:
-	var idx := rank_index()
-	if idx + 1 >= RANKS.size():
-		return int(RANKS[idx]["xp"])
-	return int(RANKS[idx + 1]["xp"])
+func _tick_rival() -> void:
+	if rival.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = maxi(1, day) * 53 + 17
+	rival["renown"] = int(rival.get("renown", 0)) + rng.randi_range(12, 28)
+	if rng.randf() < 0.6:
+		rival["quests"] = int(rival.get("quests", 0)) + 1
+	rival["last_day"] = day
 
 
-func add_guild_xp(amount: int) -> void:
-	var before := rank_index()
-	guild_xp += amount
-	if rank_index() > before:
-		notify("Guild rank up: %s" % rank_name())
-		add_xp(20)
+func _rollover_quests() -> void:
+	var kept: Array = []
+	for q: Dictionary in quests:
+		var t := String(q.get("type", "main"))
+		if t == "daily":
+			continue
+		if t == "weekly" and int(q.get("week", quest_week)) != int((maxi(1, day) - 1) / 7):
+			continue
+		kept.append(q)
+	quests = kept
+	if not escort.is_empty() and active_quest(String(escort.get("quest", ""))).is_empty():
+		escort = {}
+	if not pending_defense.is_empty() and int(pending_defense.get("day", 0)) < day:
+		pending_defense = {}
+	_refresh_quest_board()
+
+
+func control_reset() -> void:
+	guild_rank = 0
+	quests = []
+	quest_board = []
+	completed_quests = []
+	quest_week = 0
+	exam = {}
+	achievements = []
+	titles = ["storm_touched"]
+	active_title = "storm_touched"
+	reputation = {}
+	for region: String in QuestDB.REGIONS:
+		reputation[region] = 0
+	dungeon_state = {}
+	stats = {"quests_done": 0, "dungeons_cleared": 0, "coins_earned": 0,
+		"crafts": 0, "rare_materials": 0, "kills": 0, "harvests": 0,
+		"quests_cancelled": 0, "guild_rank": 0}
+	secrets_found = []
+	rival = {"name": "Rin", "renown": 40, "quests": 2, "rank": 0, "last_day": day}
+	pending_defense = {}
+	visited_regions = {}
+	escort = {}
+	dungeon_id = ""
+	_refresh_quest_board()
 
 
 # --------------------------------------------------------------- equipment
@@ -557,6 +1306,9 @@ func _advance_day() -> void:
 	_refresh_contract()
 	if flags.get("guild_joined", false):
 		_refresh_commissions()
+	_rollover_quests()
+	_tick_rival()
+	maybe_start_defense()
 	day_changed.emit(day)
 	property_changed.emit()
 	market_changed.emit()
@@ -595,6 +1347,7 @@ func is_night() -> bool:
 # ------------------------------------------------------------------ guild
 func register_kill(kind: String) -> void:
 	killed[kind] = int(killed.get(kind, 0)) + 1
+	stats["kills"] = int(stats.get("kills", 0)) + 1
 	for c: Dictionary in commissions:
 		if String(c.get("type", "hunt")) != "hunt":
 			continue
@@ -602,6 +1355,23 @@ func register_kill(kind: String) -> void:
 			c["killed"] = int(c.get("killed", 0)) + 1
 			if int(c["killed"]) >= int(c["target"]):
 				notify("Commission ready to turn in at the guild.")
+	if not exam.is_empty() and String(exam.get("kind", "")) == kind:
+		exam["kills"] = int(exam.get("kills", 0)) + 1
+		if exam_ready():
+			notify("Trial objective complete. Return to the guild.")
+	for q: Dictionary in quests:
+		match String(q.get("objective", "")):
+			"hunt":
+				if String(q.get("kind", "")) == kind:
+					q["progress"] = int(q.get("progress", 0)) + 1
+					if quest_ready(q):
+						notify("Contract ready: %s" % String(q.get("title", "")))
+			"defend":
+				if kind in ["goblin", "slime", "ogre", "goblin_archer", "storm_champion"]:
+					q["progress"] = int(q.get("progress", 0)) + 1
+					note_defense_kill()
+	check_achievements()
+	quest_changed.emit()
 
 
 func _refresh_commissions() -> void:
@@ -801,6 +1571,7 @@ func _blank_ledger() -> Dictionary:
 func record_income(amount: int, source: String = "trade") -> void:
 	if amount <= 0:
 		return
+	stats["coins_earned"] = int(stats.get("coins_earned", 0)) + amount
 	ledger_today["income"] = int(ledger_today.get("income", 0)) + amount
 	var sales: Dictionary = ledger_today.get("sales", {})
 	sales[source] = int(sales.get(source, 0)) + amount
@@ -878,7 +1649,9 @@ func craft(recipe_id: String, times: int = 1) -> int:
 	var out_count := int(recipe.get("out", 1)) * times
 	add_item(out_id, out_count)
 	craft_xp += (6 + int(recipe.get("level", 1)) * 2) * times
+	stats["crafts"] = int(stats.get("crafts", 0)) + times
 	add_xp(6 * times)
+	check_achievements()
 	property_changed.emit()
 	notify("Crafted %s x%d" % [String(recipe.get("name", out_id)), out_count])
 	return out_count
@@ -1166,7 +1939,81 @@ func get_save_data() -> Dictionary:
 		"ledger_yesterday": ledger_yesterday.duplicate(true),
 		"daily_orders": daily_orders.duplicate(true),
 		"animal_serial": _animal_serial,
+		"guild_rank": guild_rank,
+		"quests": quests.duplicate(true),
+		"quest_week": quest_week,
+		"completed_quests": completed_quests.duplicate(),
+		"exam": exam.duplicate(true),
+		"achievements": achievements.duplicate(),
+		"titles": titles.duplicate(),
+		"active_title": active_title,
+		"reputation": reputation.duplicate(true),
+		"dungeon_state": dungeon_state.duplicate(true),
+		"stats": stats.duplicate(true),
+		"secrets_found": secrets_found.duplicate(),
+		"rival": rival.duplicate(true),
+		"pending_defense": pending_defense.duplicate(true),
+		"visited_regions": visited_regions.duplicate(true),
+		"escort": escort.duplicate(true),
 	}
+
+
+func _string_list(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for value: Variant in raw:
+		var text := String(value)
+		if text != "" and not out.has(text):
+			out.append(text)
+	return out
+
+
+func _sanitize_quests(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for entry: Variant in raw:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var q: Dictionary = (entry as Dictionary).duplicate(true)
+		if QuestDB.quest_by_id(String(q.get("id", ""))).is_empty():
+			continue
+		q["progress"] = maxi(0, int(q.get("progress", 0)))
+		q["accepted_day"] = maxi(0, int(q.get("accepted_day", 0)))
+		out.append(q)
+	return out
+
+
+func _sanitize_dungeons(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var data: Dictionary = raw
+	for id: String in QuestDB.DUNGEONS:
+		if not data.has(id) or typeof(data[id]) != TYPE_DICTIONARY:
+			continue
+		var entry: Dictionary = data[id]
+		out[id] = {
+			"cleared": bool(entry.get("cleared", false)),
+			"cleared_day": maxi(0, int(entry.get("cleared_day", 0))),
+			"chests": _string_list(entry.get("chests", [])),
+			"rooms": _string_list(entry.get("rooms", [])),
+			"miniboss": bool(entry.get("miniboss", false)),
+			"runs": maxi(0, int(entry.get("runs", 0))),
+		}
+	return out
+
+
+func _sanitize_stats(raw: Variant) -> Dictionary:
+	var out := {"quests_done": 0, "dungeons_cleared": 0, "coins_earned": 0,
+		"crafts": 0, "rare_materials": 0, "kills": 0, "harvests": 0,
+		"quests_cancelled": 0, "guild_rank": 0}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for key: String in out:
+		out[key] = maxi(0, int((raw as Dictionary).get(key, 0)))
+	return out
 
 
 func apply_save_data(d: Dictionary) -> void:
@@ -1230,6 +2077,37 @@ func apply_save_data(d: Dictionary) -> void:
 	daily_orders = orders.duplicate(true) if not orders.is_empty() \
 		else VillageMarket.build_orders(day)
 	_animal_serial = int(d.get("animal_serial", livestock.size()))
+	guild_rank = clampi(int(d.get("guild_rank", 0)), 0, QuestDB.RANK_ORDER.size() - 1)
+	quests = _sanitize_quests(d.get("quests", []))
+	quest_week = maxi(0, int(d.get("quest_week", 0)))
+	completed_quests = _string_list(d.get("completed_quests", []))
+	var saved_exam: Dictionary = d.get("exam", {})
+	exam = saved_exam.duplicate(true) if not saved_exam.is_empty() \
+		and String(saved_exam.get("kind", "")) != "" else {}
+	achievements = _string_list(d.get("achievements", []))
+	titles = _string_list(d.get("titles", []))
+	if titles.is_empty():
+		titles = ["storm_touched"]
+	active_title = String(d.get("active_title", "storm_touched"))
+	if not titles.has(active_title):
+		active_title = String(titles[0])
+	reputation = {}
+	for region: String in QuestDB.REGIONS:
+		reputation[region] = 0
+	var saved_rep: Dictionary = d.get("reputation", {})
+	for region: String in QuestDB.REGIONS:
+		reputation[region] = clampi(int(saved_rep.get(region, 0)), 0, 99999)
+	dungeon_state = _sanitize_dungeons(d.get("dungeon_state", {}))
+	stats = _sanitize_stats(d.get("stats", {}))
+	secrets_found = _string_list(d.get("secrets_found", []))
+	var saved_rival: Dictionary = d.get("rival", {})
+	rival = saved_rival.duplicate(true) if not saved_rival.is_empty() \
+		else {"name": "Rin", "renown": 40, "quests": 2, "rank": 0, "last_day": day}
+	pending_defense = d.get("pending_defense", {}).duplicate(true)
+	visited_regions = d.get("visited_regions", {}).duplicate(true)
+	escort = d.get("escort", {}).duplicate(true)
+	# Rebuild the board from the restored rank/day so offers match the save.
+	_refresh_quest_board()
 	attributes_changed.emit()
 	inventory_changed.emit()
 	coins_changed.emit()

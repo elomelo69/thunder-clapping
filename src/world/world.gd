@@ -41,6 +41,12 @@ var _leaves: CPUParticles2D
 var _fireflies: CPUParticles2D
 var _intro_running := false
 var _game_over_shown := false
+var _escort_npc: Npc = null
+var _region_visit := ""
+var _story_bosses: Dictionary = {}
+var _defense_wave: Array[Enemy] = []
+var _defense_active := false
+var _adventurers: Array[Npc] = []
 
 
 func _ready() -> void:
@@ -68,8 +74,12 @@ func _ready() -> void:
 	_amb = "forest"
 	_region = "forest"
 	_connect_plots()
+	_spawn_adventurers()
 	Game.day_changed.connect(_on_day_changed)
 	Game.level_gained.connect(_on_level_up)
+	Game.rank_exam_started.connect(_on_rank_exam_started)
+	Game.quest_changed.connect(_on_quests_changed)
+	_on_quests_changed()
 	if "--shot" in OS.get_cmdline_user_args():
 		Game.flags["intro_done"] = true
 		Game.flags["village_reached"] = true
@@ -163,6 +173,26 @@ func _add_npc(id: String, speaker: String, sheet: String, tile: Vector2, face: S
 	_npcs[id] = npc
 
 
+func _spawn_adventurers() -> void:
+	for data: Dictionary in QuestDB.ADVENTURERS:
+		var npc := NPC_SCENE.instantiate() as Npc
+		npc.npc_id = String(data["id"])
+		npc.speaker = String(data["name"])
+		npc.sheet_name = String(data["sheet"])
+		npc.face_dir = "s"
+		var home: Array = data.get("home", [34.0, 25.6])
+		npc.position = builder.tile_pos(float(home[0]), float(home[1]))
+		npc.name = "Adventurer_" + String(data["id"])
+		entities.add_child(npc)
+		npc.schedule = (data.get("schedule", []) as Array).duplicate(true)
+		npc.zone.prompt = "Talk to %s, %s" % [String(data["name"]),
+			String(data["title"])]
+		var id := String(data["id"])
+		npc.zone.used.connect(func(_p: Node) -> void: _talk_to(id))
+		_npcs[id] = npc
+		_adventurers.append(npc)
+
+
 func _create_stations() -> void:
 	_add_station(builder.anchors.get("market", Vector2.ZERO) + Vector2(0, 18),
 		"Browse the market", _open_shop)
@@ -176,6 +206,18 @@ func _create_stations() -> void:
 		"Use the forge", _open_forge)
 	_add_station(builder.anchors.get("home_door", Vector2.ZERO),
 		"Enter your house", _open_home)
+	_add_station(builder.anchors.get("guild_door", Vector2.ZERO),
+		"Enter the guild hall", _enter_guild_hall)
+	_add_station(builder.anchors.get("cave_mouth", Vector2.ZERO),
+		"Enter the Whispering Cave", func() -> void: _enter_dungeon("whispering_cave"))
+	_add_station(builder.anchors.get("ruin_arch", Vector2.ZERO),
+		"Enter the Sunken Court", func() -> void: _enter_dungeon("sunken_ruins"))
+	_add_station(builder.anchors.get("barrow_gate", Vector2.ZERO),
+		"Enter the Storm Barrow", func() -> void: _enter_dungeon("storm_barrow"))
+	_add_station(builder.anchors.get("shrine", Vector2.ZERO),
+		"Examine the old shrine", _examine_shrine)
+	_add_station(builder.anchors.get("pond_reeds", Vector2.ZERO),
+		"Search the moonlit reeds", _examine_pond)
 
 
 func _add_station(pos: Vector2, prompt: String, cb: Callable) -> void:
@@ -443,6 +485,9 @@ func _talk_to(id: String) -> void:
 			await _guildmaster()
 		"lina":
 			await _receptionist()
+		"rin", "sable", "bram":
+			await dialogue.run(String(QuestDB.adventurer_by_id(id).get("name", "Adventurer")),
+				_adventurer_lines(id))
 		"mitu":
 			await dialogue.run("Mitu", [
 				"Did you really fall out of the sky?",
@@ -450,6 +495,190 @@ func _talk_to(id: String) -> void:
 				"...but also farm. Farming is safer.",
 			])
 	_release_movement()
+
+
+func _adventurer_lines(id: String) -> Array:
+	var data := QuestDB.adventurer_by_id(id)
+	var lines: Array = (data.get("lines", []) as Array).duplicate()
+	if id == "rin":
+		lines = (data.get("rival_lines", []) as Array).duplicate()
+		lines.append("Guild record: you %d quests, me %d. Renown %d against %d. %s" % [
+			int(Game.stats.get("quests_done", 0)), int(Game.rival.get("quests", 0)),
+			Game.guild_xp, int(Game.rival.get("renown", 0)),
+			"Try to keep up." if Game.guild_xp < int(Game.rival.get("renown", 0))
+			else "...Fine. You are keeping up."])
+	elif not Game.commissions.is_empty():
+		lines.append(QuestDB.rumor_for_day(Game.day))
+	return lines
+
+
+func _enter_guild_hall() -> void:
+	if Router.transitioning:
+		return
+	Game.player_health = player.health if is_instance_valid(player) else Game.player_health
+	Game.dungeon_id = ""
+	SaveManager.loaded_position = Vector2.ZERO
+	Router.change_scene("res://src/world/guild_hall.tscn")
+
+
+func _enter_dungeon(id: String) -> void:
+	if Router.transitioning:
+		return
+	var info: Dictionary = QuestDB.DUNGEONS.get(id, {})
+	if info.is_empty():
+		return
+	if not Game.dungeon_unlocked(id):
+		Game.notify("Rank %s licence required for %s." % [String(info.get("rank", "F")),
+			String(info.get("name", "that place"))])
+		Audio.play_sfx("ui_back", 0.05, 0.6)
+		return
+	Game.dungeon_id = id
+	Game.dungeon_return = player.global_position
+	Game.player_health = player.health if is_instance_valid(player) else Game.player_health
+	Game.register_region(String(info.get("region", "deeps")))
+	SaveManager.loaded_position = Vector2.ZERO
+	Audio.play_sfx("ui_confirm", 0.05, 0.9)
+	Router.change_scene("res://src/world/dungeon.tscn")
+
+
+func _examine_shrine() -> void:
+	player.controllable = false
+	await dialogue.run("Old Shrine", [
+		"Moss covers a name worn down to a single stroke.",
+		"Someone still leaves dried flowers at the base. A missing relic sits in the niche.",
+	])
+	Game.discover_secret("shrine")
+	Game.add_item("ancient_relic", 1)
+	Audio.play_sfx("pickup", 0.05, 0.9)
+	_release_movement()
+
+
+func _examine_pond() -> void:
+	player.controllable = false
+	await dialogue.run("Moonlit Reeds", [
+		"Moonbells ring the pond in a circle only visible at dusk.",
+		"Whoever planted them meant for someone to find this.",
+	])
+	Game.discover_secret("pond_glow")
+	Game.add_item("crop_moonbell", 1)
+	Audio.play_sfx("pickup", 0.05, 0.9)
+	_release_movement()
+
+
+func _on_rank_exam_started(kind: String, count: int) -> void:
+	if kind == "" or count <= 0:
+		return
+	for i in count:
+		var enemy := _spawn_enemy(kind, 33.0 + float(i) * 2.0, 29.5 + float(i % 2))
+		if enemy != null:
+			enemy.is_exam = true
+	CombatFX.toast_banner(hud, "PROMOTION TRIAL")
+	Game.notify("The guild examiner released %d %s. Prove yourself." % [count,
+		kind.capitalize()])
+
+
+func _on_quests_changed() -> void:
+	_ensure_story_boss("m8", "thunder_herald", Vector2(70, 18))
+	_ensure_story_boss("m9", "world_breaker", Vector2(47, 18))
+
+
+func _ensure_story_boss(quest_id: String, kind: String, tile: Vector2) -> void:
+	if Game.active_quest(quest_id).is_empty():
+		return
+	if int(Game.killed.get(kind, 0)) > 0:
+		return
+	if _story_bosses.has(kind) and is_instance_valid(_story_bosses[kind]):
+		return
+	var boss := _spawn_enemy(kind, tile.x, tile.y)
+	if boss == null:
+		return
+	_story_bosses[kind] = boss
+	boss.died.connect(func(_e: Enemy) -> void:
+		_story_bosses.erase(kind)
+		CombatFX.toast_banner(hud, "%s FALLS" % kind.replace("_", " ").to_upper()))
+	Game.notify("A story beast has appeared: %s." % kind.replace("_", " ").capitalize())
+
+
+func _start_defense_event() -> void:
+	if _defense_active or not Game.defense_pending():
+		return
+	_defense_active = true
+	player.controllable = false
+	await Router.fade_out(0.5)
+	Game.time_of_day = 21.0 * 60.0
+	weather.set_weather("storm")
+	Audio.play_music("boss", 0.8)
+	await Router.fade_in(0.5)
+	await dialogue.run("Elder Rahima", [
+		"Raiders at the gate! They came out of the storm.",
+		"Guild or no guild, Ashmara needs you on the line.",
+	])
+	Game.set_objective("Defend Ashmara!")
+	CombatFX.toast_banner(hud, "DEFEND ASHMARA")
+	_defense_wave.clear()
+	var kinds := ["goblin", "slime", "goblin_archer", "ogre", "storm_champion"]
+	var target := mini(10, maxi(3, Game.defense_target()))
+	for i in target:
+		var kind := String(kinds[mini(kinds.size() - 1, i / 2)])
+		var enemy := _spawn_enemy(kind, 44.0 + float(i % 3) * 2.0,
+			30.0 + float(i / 3) * 2.0)
+		if enemy != null:
+			enemy.died.connect(_on_defense_enemy_died)
+			_defense_wave.append(enemy)
+	player.controllable = true
+
+
+func _on_defense_enemy_died(_e: Enemy) -> void:
+	call_deferred("_check_defense_cleared")
+
+
+func _check_defense_cleared() -> void:
+	if not _defense_active:
+		return
+	for e in _defense_wave:
+		if is_instance_valid(e) and not e.dead:
+			return
+	_defense_active = false
+	Audio.play_music("village", 1.2)
+	weather.set_weather("clear")
+	Game.set_objective("Report to the guild for the defense bounty.")
+	CombatFX.toast_banner(hud, "RAID BROKEN")
+
+
+func _update_escort(delta: float) -> void:
+	var active := not Game.escort.is_empty() \
+		and not Game.active_quest(String(Game.escort.get("quest", ""))).is_empty()
+	if not active:
+		if _escort_npc != null and is_instance_valid(_escort_npc):
+			_escort_npc.queue_free()
+		_escort_npc = null
+		return
+	if _escort_npc == null or not is_instance_valid(_escort_npc):
+		_escort_npc = NPC_SCENE.instantiate() as Npc
+		_escort_npc.speaker = "Traveller"
+		_escort_npc.sheet_name = "npc_villager"
+		_escort_npc.face_dir = "s"
+		_escort_npc.position = player.global_position + Vector2(-34, 18)
+		entities.add_child(_escort_npc)
+		_escort_npc.zone.enabled = false
+		Game.notify("Your escort is following. Keep them alive to the east wood marker.")
+		return
+	var target := player.global_position + Vector2(-34, 18)
+	if _escort_npc.global_position.distance_to(target) > 12.0:
+		_escort_npc.global_position = _escort_npc.global_position.move_toward(
+			target, 96.0 * delta)
+
+
+func _update_region_visit() -> void:
+	var p := player.global_position
+	var region := "eastwood"
+	if p.x < 44.0 * 32.0 and p.y > 18.0 * 32.0 and p.y < 47.0 * 32.0:
+		region = "ashmara"
+	elif p.x < 14.0 * 32.0 and p.y < 30.0 * 32.0:
+		region = "barrow"
+	if region != _region_visit:
+		_region_visit = region
+		Game.register_region(region)
 
 
 func _talukdar_lines() -> Array:
@@ -672,6 +901,8 @@ func _on_day_changed(day: int) -> void:
 	if weather.current() == "rain" or weather.current() == "storm":
 		for plot: FarmPlot in builder.plots:
 			plot.water_plant()
+	if Game.defense_pending() and not _defense_active:
+		_start_defense_event()
 
 
 func _on_level_up(lv: int) -> void:
@@ -753,6 +984,12 @@ func _process(delta: float) -> void:
 		_fireflies.emitting = Game.is_night()
 	_update_environment(delta)
 	_update_region_audio()
+	_update_region_visit()
+	_update_escort(delta)
+	var hour := Game.time_of_day / 60.0
+	for npc in _adventurers:
+		if npc != null and is_instance_valid(npc):
+			npc.tick_schedule(hour, delta)
 
 
 func _create_ambient() -> void:

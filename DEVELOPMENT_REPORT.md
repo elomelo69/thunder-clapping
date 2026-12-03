@@ -495,7 +495,115 @@ still falls back to the backup before anything is rotated.
   mixing of the new SFX, controller input, and long-run balance. The automated farming-to-market
   cycle proves the arithmetic and state transitions, not that the pacing is fun.
 
-## 13. Repository state
+## 13. Phase 6 — Adventurers' guild, quests and RPG progression
+
+### Data and the rank model
+
+`src/core/quest_db.gd` collects the Phase 6 static data: seven rank definitions, nine story quests,
+twelve dailies, six weeklies, four hidden quests, three dungeons, a chest-loot table, sixteen
+achievements, seven titles, three adventurers with schedules and lines, eight rumors and three
+secrets. Keeping it in one `const` file means the quest board, guild panel, HUD and tests all read
+the same source and a new contract needs no scene changes.
+
+Rank is deliberately not a renown counter. `guild_xp` is renown, and renown alone only makes a
+rank *eligible*; `Game.guild_rank` changes only when `complete_rank_exam()` certifies a practical
+trial. The eligibility checklist also requires completed quests, character level and gear score
+(the summed value of equipped weapon and armour), so a farm-only player cannot buy their way to
+A rank. Two pre-existing expansion assertions that expected renown to promote a rank were rewritten
+to assert the opposite, with the new exam checks covering promotion. A trial stores its target kind
+and kill count in `Game.exam`; the world spawns that monster by the guild, and player death or
+abandoning clears the trial. `rank_changed` drives the world's rank-exam cleanup and the HUD.
+
+### Quest board and lifecycle
+
+The board is rebuilt deterministically from the day number: main quests are offered for the next
+unmet prerequisite and current rank (at most two at once), three dailies are drawn from a rank-
+filtered pool with a seeded shuffle, two weeklies are drawn per seven-day `quest_week`, and hidden
+quests appear only after their secret is discovered. `accept_quest` re-validates the offer, the
+three-contract cap, duplicate and completed ids, and rank; `turn_in_quest` consumes delivery
+goods, pays title- and reputation-scaled coins, adds renown/XP/reputation, records the completion
+and refreshes the board. Cancelling removes the contract, records `quests_cancelled` and loses
+reputation, so re-rolling for a better daily has a cost.
+
+Objectives are handled by the existing state: hunts count through `register_kill`, `travel` sets an
+escort follower with a region-delivery objective, `explore` counts region visits, `clear` reads the
+dungeon completion flag, and `defend` uses the emergency contract created by
+`start_defense_event()`. That contract is appended directly (it bypasses the three-slot and board
+gates), tracks raider kills through `note_defense_kill()`, and is turn-inable at any rank. Midnight
+rollover refreshes dailies/weeklies but never deletes an accepted contract, preserving the Phase 3
+midnight regression.
+
+### Dungeons
+
+`dungeon_layout.gd` is pure data generation: a 41 × 27 grid, six 9 × 6 rooms in two rows, three-tile
+gaps, L-corridors between consecutive rooms, an extra final corridor and, if needed, a carved exit
+room. Every layout is seeded by the dungeon id plus the player's day, so retrying the same day gives
+the same map while a new day gives a new one. The generator records the entrance, exit, room rects,
+miniboss cell and chest cells; the tests flood-fill the walkable grid to prove the exit and every
+room are reachable, which is the direct guard against the requested progression softlock. If a
+chest or exit room came out unreachable, the room set could not be completed, but the layout always
+keeps the exit corridor open and the dungeon scene additionally respawns the player at the entrance
+rather than a checkpoint.
+
+`dungeon.tscn` draws the layout into two `TileMapLayer`s (stone floor with per-cell variants, a
+darker wall layer), adds wall and border collision, a player light and braziers, then spawns the
+dungeon's three enemy kinds, chests (one rare in the last room), spike traps with a cooldown, the
+miniboss with a name banner and the exit sigil. Chest state, cleared day, runs and miniboss state live
+in `Game.dungeon_state`, so a half-cleared run survives save/load and chests cannot be farmed twice.
+Completion pays the definition's coins, XP and renown plus its rare material; `dungeon_respawn_ready`
+compares the cleared day against the definition's 2–4 day timer and re-arms enemies and chests when
+the player re-enters.
+
+### Guild hall, UI and living world
+
+`guild_hall.tscn` is a separate interior with a reception counter, guildmaster station, quest board,
+quartermaster, benches, six NPCs and a door back to the village. The ID card panel reads only game
+state: rank and title, completed quests, renown, gear score, achievements, titles, regional
+reputation, rival standing and the next promotion checklist with ticks. Quest rows show objective
+progress, coin/XP/renown/reputation previews and a difficulty blurb per rank; buttons disable when
+the player is not eligible. The HUD adds a three-line contract tracker and suppresses the old
+single-objective banner while contracts are active, because both were showing the same instruction.
+
+The world gains four expedition anchors (cave mouth, ruin arch, barrow gate, shrine/reeds), with
+the first three entering dungeons and the last two granting secrets and hidden quests. Rin, Sable and
+Bram are regular NPCs with a four-point daily schedule (`tick_schedule` moves them between guild,
+plaza, market and pond), personality-flavored lines, rank-aware rival lines and rumor text. The
+rival ladder is a persisted dictionary of their renown and contract count, ticked at midnight, so
+the player is not the only one progressing. Achievements are checked from the existing stat counters;
+titles are equipped in the satchel and apply real coin or dungeon-loot multipliers; reputation is
+per region and adds a small coin bonus at turn-in.
+
+### Content and balance
+
+Thirteen enemy types were added by reusing existing sprite sheets with a per-type scale and tint
+(`_sprite_scale`/`_sprite_tint` applied as `self_modulate`, so hit-flash still works): cave slime,
+cave bat, goblin archer, cave guardian, ruin sentinel, ruin wraith, ogre brute, barrow wraith, storm
+champion, dungeon warden, Thunder Herald, world-breaker and exam champion. They drop seven new
+materials (slime gel, cave crystal, ogre horn, beast hide, ruins tablet, wraith essence, ancient
+relic) used by six new recipes and six rare equipment pieces. The economy is not inflated by quest
+payouts alone: a 32-day headless simulation harvests, sells and rebuys seeds with the real market
+helpers and asserts bounded coins, a balanced ledger and no negative stacks. This is arithmetic
+validation, not a fun-pass.
+
+### Save compatibility and verification
+
+`SAVE_VERSION` stays at 2. Every Phase 6 field (guild rank/renown, quests, board, completed ids,
+exam, achievements, titles, reputation, dungeon state, stats, secrets, rival, pending defense,
+visited regions, escort) is written when present and treated as optional on load, with explicit
+sanitizers for rank range, quest ids, stat counters, reputation regions and dungeon chest ids. The
+tests load a save stripped of all Phase 6 fields and assert rank F defaults, then write invalid rank,
+unknown quest and negative-stat payloads and assert each is rejected without disturbing the live run.
+
+- **1,227 checks, 0 failures** (was 630): 552 Phase 6 checks plus the new world anchors and
+  adventurer checks. Details are in `TEST_REPORT.md`.
+- Full headless suite, import, headless boot and four windowed captures completed. Captures are
+  direct viewport screenshots of a seeded demo state and were inspected; the guild reward labels
+  were re-wrapped and the dungeon camera re-framed after the first pass.
+- Not verified: a hand-played quest chain, rank trial or dungeon clear; the feel of dungeon combat
+  and respawn pacing; schedules observed across a full day; and whether the multi-season economy
+  remains interesting rather than merely bounded.
+
+## 14. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

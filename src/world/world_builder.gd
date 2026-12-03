@@ -424,6 +424,21 @@ func _place_landmarks() -> void:
 	anchors["player_house"] = tile_pos(25, 35)
 	if guild != null:
 		guild.name = "GuildHall"
+	# Phase 6 expedition entrances. Anchors are set even if the prop art is
+	# missing so an interaction can never silently disappear from the map.
+	add_prop("cave_mouth", 48, 13)
+	anchors["cave_mouth"] = tile_pos(48, 14.8)
+	add_prop("ruin_arch", 74, 25)
+	anchors["ruin_arch"] = tile_pos(74, 26.6)
+	add_prop("barrow_gate", 8, 20)
+	anchors["barrow_gate"] = tile_pos(8, 21.6)
+	add_prop("shrine", 52, 27)
+	anchors["shrine"] = tile_pos(52, 28.2)
+	anchors["pond_reeds"] = tile_pos(61.6, 16.4)
+	add_prop("sign", 45, 14, 0, false)
+	add_prop("sign", 71, 26, 0, false)
+	add_prop("lantern", 47, 16)
+	add_prop("lantern", 74, 28)
 
 
 func _decorate_village() -> void:

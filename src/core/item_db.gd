@@ -103,6 +103,33 @@ const BASE_ITEMS := {
 	"ogre_horn": {"name": "Ogre Horn", "buy": 0, "sell": 28, "kind": "trophy"},
 	"gorehorn_trophy": {"name": "Gorehorn's Horn", "buy": 0, "sell": 120,
 		"kind": "trophy"},
+	# Phase 6: dungeon and expedition materials. They feed the high-tier forge
+	# recipes, so difficult missions are also how gear progression is paid for.
+	"cave_crystal": {"name": "Cave Crystal", "buy": 0, "sell": 36,
+		"kind": "material", "rare": true},
+	"wraith_essence": {"name": "Wraith Essence", "buy": 0, "sell": 48,
+		"kind": "material", "rare": true},
+	"ancient_relic": {"name": "Ancient Relic", "buy": 0, "sell": 55,
+		"kind": "material", "rare": true},
+	"ruins_tablet": {"name": "Ruins Tablet", "buy": 0, "sell": 70,
+		"kind": "material", "rare": true},
+	"beast_hide": {"name": "Beast Hide", "buy": 0, "sell": 22, "kind": "material"},
+	"venom_sac": {"name": "Venom Sac", "buy": 0, "sell": 26, "kind": "material"},
+	"thunder_core": {"name": "Thunder Core", "buy": 0, "sell": 140,
+		"kind": "material", "rare": true},
+	# Rare equipment: only craftable from monster drops and dungeon finds.
+	"fang_dagger": {"name": "Fang Dagger", "buy": 0, "sell": 90, "kind": "weapon",
+		"slot": "weapon", "attack": 5.5, "style": "dagger", "rare": true},
+	"bone_spear": {"name": "Bone Spear", "buy": 0, "sell": 150, "kind": "weapon",
+		"slot": "weapon", "attack": 10.0, "style": "spear", "rare": true},
+	"guild_blade": {"name": "Guild Blade", "buy": 0, "sell": 230, "kind": "weapon",
+		"slot": "weapon", "attack": 11.0, "style": "sword", "rare": true},
+	"wraith_blade": {"name": "Wraith Blade", "buy": 0, "sell": 320, "kind": "weapon",
+		"slot": "weapon", "attack": 14.0, "style": "sword", "rare": true},
+	"crystal_vest": {"name": "Crystal Vest", "buy": 0, "sell": 210, "kind": "armor",
+		"slot": "armor", "defense": 7.0, "rare": true},
+	"expedition_cloak": {"name": "Expedition Cloak", "buy": 0, "sell": 120,
+		"kind": "armor", "slot": "armor", "defense": 4.0, "rare": true},
 }
 
 ## Combat styles. Every weapon maps to one of these profiles; fists are the
@@ -208,6 +235,26 @@ const RECIPES := [
 	{"id": "steel_sword", "name": "Forge Steel Sword", "station": "forge", "level": 4,
 	 "cost": {"ingot": 5, "plank": 2, "firewood": 2}, "out": 1,
 	 "desc": "A masterwork blade: +12 attack."},
+	# Phase 6: monster-drop smithing. These recipes are the bridge between
+	# hunting dangerous ranks and surviving them.
+	{"id": "fang_dagger", "name": "Bone the Fang Dagger", "station": "workbench",
+	 "level": 3, "cost": {"goblin_fang": 4, "plank": 1, "fiber": 2}, "out": 1,
+	 "desc": "A quick, cruel blade: +5 attack, four-hit flurry."},
+	{"id": "expedition_cloak", "name": "Stitch Expedition Cloak", "station": "workbench",
+	 "level": 3, "cost": {"beast_hide": 3, "fiber_fine": 3}, "out": 1,
+	 "desc": "Light travel gear: +4 defence for long expeditions."},
+	{"id": "bone_spear", "name": "Bone the Ogre Spear", "station": "forge", "level": 3,
+	 "cost": {"ogre_horn": 2, "plank": 2, "fiber_fine": 2}, "out": 1,
+	 "desc": "A reach weapon cut from ogre horn: +10 attack."},
+	{"id": "guild_blade", "name": "Forge Guild Blade", "station": "forge", "level": 4,
+	 "cost": {"ingot": 4, "cave_crystal": 2, "plank": 2}, "out": 1,
+	 "desc": "The guild's mark on good steel: +11 attack."},
+	{"id": "crystal_vest", "name": "Forge Crystal Vest", "station": "forge", "level": 4,
+	 "cost": {"cave_crystal": 3, "ingot": 3, "fiber_fine": 2}, "out": 1,
+	 "desc": "Crystal-lattice plate: +7 defence."},
+	{"id": "wraith_blade", "name": "Forge Wraith Blade", "station": "forge", "level": 5,
+	 "cost": {"wraith_essence": 3, "ingot": 5, "ancient_relic": 1}, "out": 1,
+	 "desc": "A blade that hums near the dead: +14 attack."},
 ]
 
 const STATION_NAMES := {"workbench": "Workbench", "kitchen": "Kitchen",

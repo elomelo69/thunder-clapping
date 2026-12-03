@@ -187,6 +187,41 @@ func _valid_payload(d: Dictionary) -> bool:
 				return false
 			if not Game.ANIMALS.has(String((animal as Dictionary).get("kind", ""))):
 				return false
+	# Phase 6 fields are optional for older saves, but present values must be
+	# sane. Ranks are clamped by Game.apply_save_data; the file layer only
+	# rejects values that would corrupt the quest log silently.
+	if d.has("guild_rank"):
+		if not _is_number(d["guild_rank"]) or int(d["guild_rank"]) < 0 \
+				or int(d["guild_rank"]) >= QuestDB.RANK_ORDER.size():
+			return false
+	for key: String in ["quests", "completed_quests", "achievements", "titles",
+			"secrets_found"]:
+		if d.has(key) and typeof(d[key]) != TYPE_ARRAY:
+			return false
+	if d.has("quests"):
+		for entry: Variant in d["quests"]:
+			if typeof(entry) != TYPE_DICTIONARY:
+				return false
+			if QuestDB.quest_by_id(String((entry as Dictionary).get("id", ""))).is_empty():
+				return false
+	for key: String in ["reputation", "dungeon_state", "stats", "exam",
+			"pending_defense", "visited_regions", "escort", "rival"]:
+		if d.has(key) and typeof(d[key]) != TYPE_DICTIONARY:
+			return false
+	if d.has("dungeon_state"):
+		var dungeons: Dictionary = d["dungeon_state"]
+		for id: Variant in dungeons:
+			if not QuestDB.DUNGEONS.has(String(id)):
+				return false
+			if typeof(dungeons[id]) != TYPE_DICTIONARY:
+				return false
+	if d.has("stats"):
+		var saved_stats: Dictionary = d["stats"]
+		for key: Variant in saved_stats:
+			if not _is_number(saved_stats[key]) or int(saved_stats[key]) < 0:
+				return false
+	if d.has("active_title") and typeof(d["active_title"]) != TYPE_STRING:
+		return false
 	return true
 
 

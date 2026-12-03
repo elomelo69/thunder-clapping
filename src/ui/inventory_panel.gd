@@ -96,11 +96,15 @@ func _refresh() -> void:
 	var meta := HBoxContainer.new()
 	meta.add_theme_constant_override("separation", 12)
 	_content.add_child(meta)
-	meta.add_child(UITheme.label("Guild %s" % Game.rank_name(), 8, UITheme.GOLD))
+	meta.add_child(UITheme.label("Guild %s %s" % [Game.rank_name(), Game.rank_title()],
+		8, UITheme.GOLD))
 	meta.add_child(UITheme.label("%s, day %d" % [Game.season_name(), Game.season_day()],
 		8, UITheme.MUTED))
 	meta.add_child(UITheme.label("Kills %d" % _total_kills(), 8, UITheme.MUTED))
 	meta.add_child(UITheme.label("Deaths %d" % Game.deaths, 8, UITheme.MUTED))
+	_add_row(_content, "Title: %s    Quests %d    Gear %d    Reputation %d" % [
+		Game.active_title_name(), int(Game.stats.get("quests_done", 0)),
+		Game.gear_score(), Game.total_reputation()], UITheme.MUTED)
 	_add_row(_content, "Weapon: %s    Armour: %s" % [
 		_equipped_name("weapon"), _equipped_name("armor")], UITheme.INK)
 	_add_row(_content, "Satchel value %d c   Storage %d/%d   Home %s" % [

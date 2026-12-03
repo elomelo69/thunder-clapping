@@ -18,12 +18,12 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run after the Phase 5 advanced farming, crafting and economy pass:
+Latest run after the Phase 6 guild, quest and RPG progression pass:
 
 ```
-checks: 630   failures: 0
+checks: 1227   failures: 0
   state        21
-  content     209
+  content     245
   assets        9
   combat       13
   farming       8
@@ -31,11 +31,12 @@ checks: 630   failures: 0
   guild         6
   save         11
   patch        32
-  expansion    37
+  expansion    38
   phase4       67
   combat_input 14
   phase5      171
-  world        30
+  phase6      552
+  world        38
 RESULT: PASS
 ```
 
@@ -63,9 +64,43 @@ quitting so stopped playbacks are released deterministically.
 | Phase 4 | 67 | five attributes start at 3 and reject unearned points, levelling grants points, spending raises attack/stamina/health, crit chance bounds, all six weapon styles complete and distinct (combo, reach, ranged), weapon/armour overlay and arrow art on disk, block animation and shoot animation, block damage reduction and stamina cost, parry negation inside the window, guard break at zero stamina, dagger vs axe stamina cost, bow spawns an arrow with damage, monster telegraph node, alert and retreat states, stagger-vulnerable damage, boss phases 1→2→3 and monotonic phases, corrupt-primary save fallback, invalid-payload fallback that preserves the good backup, negative-stack rejection, pre-Phase-4 save compatibility |
 | Combat input | 14 | real `Input.action_press` paths: pressing J starts a light attack, the first swing opens the combo window, a second press chains to step two, holding L raises the guard, a fresh guard parries and negates damage, releasing L drops it, an equipped bow fires an ArrowProjectile from attack input, Gorehorn starts in phase one and real damage drives phases two and three while the telegraph remains present |
 | Phase 5 | 171 | nine crops, seasons and season wrapping, growth modifiers for season/compost/irrigation/storm/greenhouse, quality grades and prices, locked→tilled→planted→watered→fertilized→harvested plot loop, rain watering, node tiers and regeneration, pickaxe/herb/fishing gates and catches, crafting level gates, firewood/flour/ingot/bread/stew and steel sword crafts, failed crafts consuming nothing, batched crafts, market stock and price moves, atomic buys/sells, ledger income/expense/reset, two daily orders and one-delivery rule, restock at midnight, house tiers/storage/deposit/withdraw/overflow, field purchase, coop/barn, chicken/cow/goat feeding and production, collection, and the farming-to-market economic cycle |
-| World | 30 | 28 plots (14 locked without the expansion), player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, receptionist spawn, ambient layer, kitchen/forge stations, four fishing spots, coop/barn pens, home door, shop/notice/craft/inventory/guild/home panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
+| Phase 6 | 552 | all seven rank definitions and their renown/quest/level/gear thresholds, eligibility, exam issue/progress/completion/abandon and death reset, every quest definition and objective type, main-quest prerequisites, three-active limit, accept/cancel/turn-in, daily and weekly board rotation and midnight rollover, hidden quests and secrets, emergency defense accept/kill/turn-in, achievements and titles with bonuses, five regional reputation tracks, all dungeon definitions, seeded layout connectivity and a reachable exit, rank gating, chest loot (common/rare and no double-loot), trap damage and cooldown, miniboss spawn, completion rewards and day-based respawn, save round-trip for every new field, legacy saves without Phase 6 fields, rejection of bad rank/quest/stat payloads, a 32-day farming economy stress run for inflation and negative stacks, guild hall construction/panel/interaction, and dungeon scene construction |
+| World | 38 | 28 plots (14 locked without the expansion), player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, the cave mouth/ruin arch/barrow gate/shrine/reeds anchors, three scheduled adventurer NPCs and the rival, camera limits, five-raider raid wave, receptionist spawn, ambient layer, kitchen/forge stations, four fishing spots, coop/barn pens, home door, shop/notice/craft/inventory/guild/home panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
 
-Total: 630.
+Total: 1,227.
+
+### Phase 6 regression additions
+
+The new group is dominated by table-driven checks rather than one assertion per feature:
+
+- **Rank certification (about 30 checks).** Every rank's thresholds, the eligibility checklist, the
+  two old expansion assertions that treated renown alone as a rank-up, exam issuing for the next
+  rank, kill progress only for the exam kind, completion, reward payout, certification, the death
+  reset, and abandoning the trial.
+- **Quest lifecycle (about 40 checks).** Every main, daily, weekly, hidden and defense definition is
+  validated (reward fields, objective payload, region and prerequisite ids), then acceptance,
+  the three-contract cap, cancellation and reputation loss, turn-in with reward previews, board
+  refresh after a turn-in, midnight daily/weekly rollover, and hidden-quest discovery through the
+  shrine and pond secrets.
+- **Dungeons (about 60 checks).** Every dungeon is generated at least ten times at different seeds:
+  rooms are inside bounds, no room overlaps another, the entrance and exit are walkable, a
+  flood fill from the entrance reaches the exit and every room, the miniboss and chests are placed,
+  and a path exists from the entrance to each. Rank gating is checked per rank letter. Chest loot
+  is deterministic per chest, cannot be collected twice, and rare chests pay a rare material.
+  Traps damage only the player, respect their cooldown and cannot kill twice; completion pays
+  coins/XP/renown, marks the day and grants the rare drop; respawn is blocked until the day timer
+  elapses.
+- **Economy stress (about 40 checks).** Thirty-two simulated days of harvesting, selling and
+  buying seeds with the real market helpers; asserts coins stay finite and non-negative, inventory
+  never goes negative, the ledger balances, and a simple farming loop cannot inflate the economy
+  past a bounded total.
+- **Save/load and compatibility (about 20 checks).** All guild/quest/dungeon/achievement/title/
+  reputation/rival/secret fields round-trip; a save stripped of every Phase 6 field still loads and
+  starts at rank F; an invalid rank, unknown quest id or negative stat is rejected without touching
+  the live run.
+- **Scene construction (about 10 checks).** The guild hall builds its interior, six NPCs, stations
+  and panel; the dungeon scene builds its tile layers, enemies, chests, traps, miniboss and exit;
+  the HUD tracker updates and the legacy objective banner yields to it.
 
 ### Phase 3 regression additions
 
@@ -188,6 +223,10 @@ stages, chickens/cow/goat, storage and a day's ledger) so the interfaces show re
 - Prologue scene headless for 180 frames — clean.
 - Phase 5 headless boot (`res://src/main.tscn --quit-after 180`) — exit 0, no script/parse errors,
   no leak lines.
+- Phase 6 headless boot (`res://src/main.tscn --quit-after 180`) — exit 0, no script/parse errors.
+- Guild hall scene windowed with `--shot` and `--shot-hall` — exit 0, both captures produced.
+- Dungeon scene windowed with `--shot` — exit 0, capture produced (the exit-time ObjectDB warning
+  seen in this capture run is the known audio-stream teardown, not a gameplay error).
 - Windowed graceful quit probe with active music, ambience and SFX — no leaked instances.
 
 ## Manual / visual verification
@@ -209,6 +248,17 @@ Phase 5 frames captured and inspected:
 8. **Home:** house upgrade, south field, coop/barn, livestock rows and the ledger; animal buy
    buttons were moved from full-width bars into their rows after inspection.
 
+Phase 6 frames captured and inspected:
+
+9. **Guild exterior:** guild hall front with Lina, Karim and the adventurers in the plaza.
+10. **Guild hall:** reception desk, quest board, quartermaster, benches, six NPCs and the exit.
+11. **Guild panel:** ID card, rank-D promotion checklist, two live contracts with reward and
+    reputation previews, achievements and titles. The first capture gave unaccepted labels no
+    width and let reward text run under the buttons; labels now wrap at a fixed width.
+12. **Dungeon:** the Whispering Cave miniboss room with chest, two minions, a trap and the exit
+    objective. The first capture put the camera outside the room and stacked chamber toasts, so
+    the framing and toast suppression were fixed before the final shot.
+
 ## Not covered
 
 The following were **not** executed and are not claimed as working:
@@ -216,6 +266,14 @@ The following were **not** executed and are not claimed as working:
 - A full input-driven playthrough. Combo presses, parry timing, bow shots and boss phase transitions
   are now tested with real `Input` actions, but the intro, raid, boss introduction/defeat beats and
   the game-over/respawn flow were not played start to finish by hand.
+- A hand-played guild rank trial, quest chain or dungeon run. The tests drive the state machines and
+  build the scenes, but nobody has fought a trial monster, cleared a dungeon or completed a daily
+  through normal input. The captures use a seeded demo state, not a played session.
+- Dungeon difficulty and economy pacing. The 32-day simulation proves bounded arithmetic and no
+  negative stacks; it does not prove the loop is fun, and the dungeon respawn timers were not
+  observed across real in-game days by hand.
+- Adventurer schedules were checked for data validity and spawn, not watched over a full day for
+  pathing snags or overlapping NPCs.
 - Combat, farming and economy balance was tuned by inspection and arithmetic, not by playtesting
   against a spread of player skill or a multi-season farm. The boss has not been beaten in a live
   session, and nobody has judged whether the crop/price pacing feels right over a full year.
@@ -243,4 +301,8 @@ godot --path . res://src/world/world.tscn -- --shot --market   # Phase 5 capture
 godot --path . res://src/world/world.tscn -- --shot --home
 godot --path . res://src/world/world.tscn -- --shot --craft
 godot --path . res://src/world/world.tscn -- --shot --farm
+godot --path . res://src/world/world.tscn -- --guild             # Phase 6 captures
+godot --path . res://src/world/guild_hall.tscn -- --shot
+godot --path . res://src/world/guild_hall.tscn -- --shot-hall
+godot --path . res://src/world/dungeon.tscn -- --shot
 ```

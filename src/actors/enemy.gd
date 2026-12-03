@@ -30,6 +30,74 @@ const TYPES := {
 		"range": 46.0, "windup": 0.75, "cooldown": 1.5, "detect": 260.0,
 		"knockback": 320.0, "xp": 160, "coins": 90, "heavy": true,
 		"loot": {"gorehorn_trophy": 1.0, "ogre_horn": 0.6}},
+	# --- Phase 6: dungeon and expedition monsters. Sheets are reused with a
+	# scale and tint so every threat reads as a distinct creature without a
+	# second art pipeline.
+	"cave_slime": {"sheet": "slime", "hp": 48.0, "speed": 56.0, "damage": 7.0,
+		"range": 28.0, "windup": 0.4, "cooldown": 1.15, "detect": 170.0,
+		"knockback": 110.0, "xp": 18, "coins": 5, "heavy": false,
+		"tint": [0.6, 0.94, 0.9, 1.0],
+		"loot": {"slime_gel": 0.55, "cave_crystal": 0.12}},
+	"cave_bat": {"sheet": "goblin", "hp": 28.0, "speed": 108.0, "damage": 6.0,
+		"range": 24.0, "windup": 0.22, "cooldown": 0.8, "detect": 230.0,
+		"knockback": 90.0, "xp": 14, "coins": 3, "heavy": false,
+		"scale": 0.72, "tint": [0.78, 0.74, 1.0, 1.0],
+		"loot": {"beast_hide": 0.3, "venom_sac": 0.18}},
+	"goblin_archer": {"sheet": "goblin", "hp": 44.0, "speed": 62.0, "damage": 9.0,
+		"range": 96.0, "windup": 0.46, "cooldown": 1.25, "detect": 240.0,
+		"knockback": 120.0, "xp": 22, "coins": 6, "heavy": false,
+		"tint": [0.82, 1.0, 0.76, 1.0],
+		"loot": {"goblin_fang": 0.5, "beast_hide": 0.25}},
+	"cave_guardian": {"sheet": "ogre", "hp": 150.0, "speed": 48.0, "damage": 15.0,
+		"range": 40.0, "windup": 0.6, "cooldown": 1.5, "detect": 250.0,
+		"knockback": 220.0, "xp": 70, "coins": 26, "heavy": true,
+		"scale": 1.22, "tint": [0.78, 0.88, 0.98, 1.0],
+		"loot": {"cave_crystal": 0.8, "ogre_horn": 0.45}},
+	"ruin_sentinel": {"sheet": "ogre", "hp": 175.0, "speed": 42.0, "damage": 19.0,
+		"range": 44.0, "windup": 0.66, "cooldown": 1.7, "detect": 235.0,
+		"knockback": 240.0, "xp": 55, "coins": 18, "heavy": true,
+		"scale": 1.12, "tint": [0.7, 0.78, 1.0, 1.0],
+		"loot": {"ancient_relic": 0.35, "ruins_tablet": 0.2, "stone_fine": 0.4}},
+	"ruin_wraith": {"sheet": "boss", "hp": 115.0, "speed": 80.0, "damage": 14.0,
+		"range": 34.0, "windup": 0.4, "cooldown": 1.1, "detect": 250.0,
+		"knockback": 130.0, "xp": 48, "coins": 16, "heavy": false,
+		"scale": 0.62, "tint": [0.8, 0.72, 1.0, 1.0],
+		"loot": {"wraith_essence": 0.3, "ancient_relic": 0.25}},
+	"ogre_brute": {"sheet": "ogre", "hp": 240.0, "speed": 52.0, "damage": 22.0,
+		"range": 42.0, "windup": 0.62, "cooldown": 1.45, "detect": 260.0,
+		"knockback": 300.0, "xp": 80, "coins": 30, "heavy": true,
+		"scale": 1.16, "tint": [1.0, 0.82, 0.76, 1.0],
+		"loot": {"ogre_horn": 0.9, "beast_hide": 0.5}},
+	"barrow_wraith": {"sheet": "boss", "hp": 215.0, "speed": 82.0, "damage": 18.0,
+		"range": 36.0, "windup": 0.44, "cooldown": 1.15, "detect": 270.0,
+		"knockback": 150.0, "xp": 90, "coins": 34, "heavy": false,
+		"scale": 0.76, "tint": [0.62, 0.94, 1.0, 1.0],
+		"loot": {"wraith_essence": 0.5, "ruins_tablet": 0.2}},
+	"storm_champion": {"sheet": "ogre", "hp": 320.0, "speed": 60.0, "damage": 24.0,
+		"range": 46.0, "windup": 0.56, "cooldown": 1.3, "detect": 285.0,
+		"knockback": 330.0, "xp": 140, "coins": 60, "heavy": true,
+		"scale": 1.2, "tint": [1.0, 0.94, 0.6, 1.0],
+		"loot": {"thunder_core": 0.25, "beast_hide": 0.6, "ogre_horn": 0.5}},
+	"dungeon_warden": {"sheet": "boss", "hp": 480.0, "speed": 58.0, "damage": 24.0,
+		"range": 48.0, "windup": 0.66, "cooldown": 1.4, "detect": 300.0,
+		"knockback": 330.0, "xp": 220, "coins": 120, "heavy": true,
+		"tint": [0.66, 0.9, 0.86, 1.0],
+		"loot": {"ruins_tablet": 0.8, "ancient_relic": 0.6, "thunder_core": 0.1}},
+	"thunder_herald": {"sheet": "boss", "hp": 660.0, "speed": 64.0, "damage": 28.0,
+		"range": 50.0, "windup": 0.7, "cooldown": 1.35, "detect": 320.0,
+		"knockback": 360.0, "xp": 340, "coins": 180, "heavy": true,
+		"scale": 1.08, "tint": [1.0, 0.96, 0.62, 1.0],
+		"loot": {"thunder_core": 0.9, "wraith_essence": 0.6}},
+	"world_breaker": {"sheet": "boss", "hp": 1000.0, "speed": 62.0, "damage": 32.0,
+		"range": 52.0, "windup": 0.62, "cooldown": 1.2, "detect": 340.0,
+		"knockback": 380.0, "xp": 600, "coins": 400, "heavy": true,
+		"scale": 1.3, "tint": [0.98, 0.62, 0.6, 1.0],
+		"loot": {"thunder_core": 1.0, "gorehorn_trophy": 0.5}},
+	"exam_champion": {"sheet": "ogre", "hp": 260.0, "speed": 62.0, "damage": 20.0,
+		"range": 44.0, "windup": 0.5, "cooldown": 1.2, "detect": 300.0,
+		"knockback": 260.0, "xp": 90, "coins": 0, "heavy": true,
+		"scale": 1.06, "tint": [0.9, 0.94, 1.0, 1.0],
+		"loot": {}},
 }
 
 @export var kind: String = "goblin"
@@ -77,6 +145,9 @@ var _vulnerable := 0.0
 var _regen_timer := 0.0
 var phase := 1
 var _telegraph: Sprite2D = null
+var _sprite_scale := 1.0
+var _sprite_tint := Color.WHITE
+var is_exam := false
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var hurtbox: Hurtbox = $Hurtbox
@@ -103,6 +174,11 @@ func configure(enemy_kind: String) -> void:
 	is_heavy = bool(t["heavy"])
 	if kind == "boss":
 		_knockback_scale = 0.18
+	_sprite_scale = float(t.get("scale", 1.0))
+	if t.has("tint"):
+		var c: Array = t["tint"]
+		if c.size() >= 3:
+			_sprite_tint = Color(float(c[0]), float(c[1]), float(c[2]))
 
 
 func _ready() -> void:
@@ -111,6 +187,8 @@ func _ready() -> void:
 	var t: Dictionary = TYPES.get(kind, TYPES["goblin"])
 	sprite.sprite_frames = SpriteLibrary.build(String(t["sheet"]))
 	sprite.offset = SpriteLibrary.sprite_offset(String(t["sheet"]))
+	sprite.scale = Vector2(_sprite_scale, _sprite_scale)
+	sprite.self_modulate = _sprite_tint
 	attack_shape.shape = attack_shape.shape.duplicate()
 	if kind == "boss":
 		_knockback_scale = 0.18

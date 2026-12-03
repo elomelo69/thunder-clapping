@@ -139,29 +139,52 @@ adventure direction only.
 - [x] 630 automated checks passing (171 Phase 5 and 14 input-driven combat checks), four new
       gameplay captures in `docs/screenshots/`, all reports updated.
 
+## Phase 6 — Adventurers' guild, quests and RPG progression (done)
+
+- [x] Walk-in guild hall interior: reception, guildmaster station, quest board, quartermaster,
+      benches, six NPCs and a door back to the village.
+- [x] Personal adventurer ID card with rank, completed missions, renown, regional reputation,
+      achievements, titles, rival standing and the next promotion checklist.
+- [x] Seven certified ranks F–S with renown/quest/level/gear requirements and practical trials
+      (goblins, ogre, ruin sentinel, dungeon warden, Thunder Herald, world-breaker); trial monsters
+      spawn into the world and dying fails the attempt.
+- [x] Quest board: 9 story chapters, 12 dailies, 6 weeklies, 4 hidden quests and emergency defense
+      contracts; hunt/gather/deliver/travel/explore/clear/defend objectives, three active slots,
+      reward previews, a live HUD tracker and reputation penalties for abandoning work.
+- [x] Three seeded procedural dungeons with rooms, corridors, lights, chests, traps, minibosses,
+      completion rewards, day-based respawns, an always-reachable exit and revive-at-entrance.
+- [x] 13 monster types, 7 materials, 6 rare equipment pieces and 6 recipes; achievements, titles
+      with coin/loot bonuses, and five regional reputation tracks.
+- [x] Living world: three scheduled adventurer NPCs with personalities, a rival ladder, rumors,
+      guild conversations, shrine/pond secrets and dynamic village defense events.
+- [x] 1,227 automated checks passing (552 Phase 6 checks), four new gameplay captures, all reports
+      updated. Branch `phase-6/guild-adventure`; `main` untouched.
+
 ## Next — deepening the life sim
 
-1. **NPC schedules and affinity.** Give each villager a simple daily route (home → well → market →
-   home), walk animations already exist in the NPC sheets. Add per-NPC affinity points, a gifts
-   tab in dialogue, and small perks (seed discount, free potion, extra commission slot).
-2. **Quest data file.** Move the hard-coded story beats into a data-driven quest list with
-   prerequisites, so new side quests do not require touching `world.gd`.
-3. **Artisan production.** A preserves jar and a cheese press that turn surplus crops and milk into
+1. **NPC affinity and gifts.** The three guild adventurers already walk daily routes; add affinity
+   points, a gifts tab, and small perks (seed discount, free potion, an extra contract slot) for
+   every villager, not only the rival ladder.
+2. **Artisan production.** A preserves jar and a cheese press that turn surplus crops and milk into
    higher-value goods with their own ageing timers, giving the late-game farm a second production
    chain.
-4. **Seasonal festivals.** A market fair at the end of each season with a crop-quality contest, a
+3. **Seasonal festivals.** A market fair at the end of each season with a crop-quality contest, a
    rotating vendor and a one-day price bonus, built on the existing daily order board.
+4. **Guild hall upgrades.** Paid quarters, a training dummy that previews weapon reach, and a
+   trophy wall that displays the equipped title and cleared dungeon seals.
 
-## Next — combat and dungeons
+## Next — combat and adventure content
 
-5. **Enemy variety.** Ranged goblin archers, slime splits, and an ogre wall-stun variant that builds
-   on the existing alert/pursuit/retreat state machine.
-6. **Dungeon region.** A cave entrance in the eastern wood with two rooms, a locked door keyed to
-   guild rank Iron, and a mini-boss.
+5. **More dungeons and biome variants.** A fourth and fifth layout family with new tilesets (moss,
+   ice, lava) and room shapes beyond the current five-by-six grid.
+6. **Dungeon modifiers.** Cursed (no healing), timed and elite variants that pay bonus renown, and
+   a daily rotating "guild survey" that marks one dungeon for double reputation.
 7. **Weapon upgrade tiers.** Named upgrade paths beyond steel for the five weapon styles and the
    armour tiers, with stat previews in the satchel; the tool tiers and forge are already in place.
-8. **Boss summons.** A late Gorehorn phase that calls two goblins, using the existing rail-free
-   phase hooks and the raid spawner.
+8. **Boss summons.** A late Gorehorn phase that calls two goblins, and a Storm Barrow phase that
+   raises wraiths, using the existing rail-free phase hooks and dungeon spawner.
+9. **Escort and defense variety.** Escort carts that can be damaged, and siege nights with a gate
+   to defend rather than only a kill count.
 
 ## Next — presentation and platform
 
