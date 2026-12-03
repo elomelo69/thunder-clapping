@@ -1,0 +1,78 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/actors/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://src/combat/hurtbox.gd" id="2_hurt"]
+[ext_resource type="Script" path="res://src/combat/shake_camera.gd" id="3_cam"]
+[ext_resource type="Texture2D" path="res://assets/art/fx/shadow.png" id="4_shadow"]
+[ext_resource type="Texture2D" path="res://assets/art/fx/light.png" id="5_light"]
+
+[sub_resource type="RectangleShape2D" id="body_shape"]
+size = Vector2(12, 10)
+
+[sub_resource type="RectangleShape2D" id="hurt_shape"]
+size = Vector2(14, 18)
+
+[sub_resource type="CircleShape2D" id="atk_shape"]
+radius = 13.0
+
+[sub_resource type="CircleShape2D" id="interact_shape"]
+radius = 26.0
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_player")
+
+[node name="BodyShape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -4)
+shape = SubResource("body_shape")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.7)
+position = Vector2(0, -1)
+texture = ExtResource("4_shadow")
+scale = Vector2(0.62, 0.62)
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+offset = Vector2(0, -19)
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 32
+collision_mask = 0
+monitoring = false
+monitorable = true
+script = ExtResource("2_hurt")
+
+[node name="Shape" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(0, -13)
+shape = SubResource("hurt_shape")
+
+[node name="AttackArea" type="Area2D" parent="."]
+collision_layer = 8
+collision_mask = 64
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionShape2D" parent="AttackArea"]
+shape = SubResource("atk_shape")
+disabled = true
+
+[node name="InteractArea" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 128
+
+[node name="Shape" type="CollisionShape2D" parent="InteractArea"]
+position = Vector2(0, -8)
+shape = SubResource("interact_shape")
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(0, -20)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+script = ExtResource("3_cam")
+
+[node name="Lantern" type="PointLight2D" parent="."]
+position = Vector2(0, -16)
+texture = ExtResource("5_light")
+energy = 0.0
+texture_scale = 1.3

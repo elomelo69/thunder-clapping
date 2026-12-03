@@ -1,0 +1,633 @@
+{
+  "tree": {
+    "frames": 4,
+    "fps": 3,
+    "size": [
+      152,
+      184
+    ],
+    "origin": [
+      76,
+      180
+    ],
+    "collision": [
+      22,
+      12,
+      0,
+      -7
+    ],
+    "occluder": true
+  },
+  "palm": {
+    "frames": 4,
+    "fps": 3,
+    "size": [
+      120,
+      168
+    ],
+    "origin": [
+      60,
+      166
+    ],
+    "collision": [
+      14,
+      10,
+      0,
+      -5
+    ],
+    "occluder": false
+  },
+  "bush": {
+    "frames": 4,
+    "fps": 2,
+    "size": [
+      48,
+      40
+    ],
+    "origin": [
+      24,
+      38
+    ],
+    "collision": [
+      24,
+      8,
+      0,
+      -4
+    ],
+    "occluder": false
+  },
+  "fern": {
+    "frames": 4,
+    "fps": 2,
+    "size": [
+      40,
+      40
+    ],
+    "origin": [
+      20,
+      38
+    ],
+    "collision": [
+      10,
+      5,
+      0,
+      -2
+    ],
+    "occluder": false
+  },
+  "grass": {
+    "frames": 4,
+    "fps": 2,
+    "size": [
+      28,
+      24
+    ],
+    "origin": [
+      14,
+      22
+    ],
+    "collision": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "occluder": false
+  },
+  "campfire": {
+    "frames": 4,
+    "fps": 8,
+    "size": [
+      34,
+      36
+    ],
+    "origin": [
+      17,
+      34
+    ],
+    "collision": [
+      16,
+      8,
+      0,
+      -4
+    ],
+    "occluder": false,
+    "light": [
+      1.0,
+      0.65,
+      0.35,
+      1.1
+    ]
+  },
+  "rock_small": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      24,
+      20
+    ],
+    "origin": [
+      12,
+      18
+    ],
+    "collision": [
+      14,
+      7,
+      0,
+      -3
+    ],
+    "occluder": false
+  },
+  "rock_mid": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      38,
+      32
+    ],
+    "origin": [
+      19,
+      30
+    ],
+    "collision": [
+      24,
+      9,
+      0,
+      -4
+    ],
+    "occluder": true
+  },
+  "rock_big": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      52,
+      42
+    ],
+    "origin": [
+      26,
+      40
+    ],
+    "collision": [
+      34,
+      10,
+      0,
+      -5
+    ],
+    "occluder": true
+  },
+  "stump": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      34,
+      30
+    ],
+    "origin": [
+      17,
+      28
+    ],
+    "collision": [
+      18,
+      8,
+      0,
+      -4
+    ],
+    "occluder": false
+  },
+  "logs": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      60,
+      38
+    ],
+    "origin": [
+      30,
+      36
+    ],
+    "collision": [
+      48,
+      10,
+      0,
+      -5
+    ],
+    "occluder": false
+  },
+  "flowers": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      32,
+      24
+    ],
+    "origin": [
+      16,
+      22
+    ],
+    "collision": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "occluder": false
+  },
+  "mushroom": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      22,
+      22
+    ],
+    "origin": [
+      11,
+      20
+    ],
+    "collision": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "occluder": false
+  },
+  "crate": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      34,
+      36
+    ],
+    "origin": [
+      17,
+      34
+    ],
+    "collision": [
+      26,
+      12,
+      0,
+      -6
+    ],
+    "occluder": false
+  },
+  "barrel": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      30,
+      34
+    ],
+    "origin": [
+      15,
+      32
+    ],
+    "collision": [
+      20,
+      10,
+      0,
+      -5
+    ],
+    "occluder": false
+  },
+  "fence": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      68,
+      38
+    ],
+    "origin": [
+      34,
+      36
+    ],
+    "collision": [
+      64,
+      8,
+      0,
+      -4
+    ],
+    "occluder": false
+  },
+  "sign": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      38,
+      44
+    ],
+    "origin": [
+      19,
+      42
+    ],
+    "collision": [
+      12,
+      6,
+      0,
+      -3
+    ],
+    "occluder": false
+  },
+  "lantern": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      30,
+      82
+    ],
+    "origin": [
+      15,
+      80
+    ],
+    "collision": [
+      10,
+      6,
+      0,
+      -3
+    ],
+    "occluder": false,
+    "light": [
+      0.95,
+      0.6,
+      0.3,
+      1.4
+    ]
+  },
+  "well": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      68,
+      70
+    ],
+    "origin": [
+      34,
+      66
+    ],
+    "collision": [
+      46,
+      16,
+      0,
+      -8
+    ],
+    "occluder": true
+  },
+  "totem": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      38,
+      80
+    ],
+    "origin": [
+      19,
+      78
+    ],
+    "collision": [
+      20,
+      10,
+      0,
+      -5
+    ],
+    "occluder": true
+  },
+  "hut_0": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      176,
+      168
+    ],
+    "origin": [
+      88,
+      160
+    ],
+    "collision": [
+      124,
+      54,
+      0,
+      -26
+    ],
+    "occluder": true,
+    "light": [
+      0.9,
+      0.6,
+      0.3,
+      0.9
+    ]
+  },
+  "hut_1": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      176,
+      168
+    ],
+    "origin": [
+      88,
+      160
+    ],
+    "collision": [
+      124,
+      54,
+      0,
+      -26
+    ],
+    "occluder": true,
+    "light": [
+      0.9,
+      0.6,
+      0.3,
+      0.9
+    ]
+  },
+  "hut_2": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      176,
+      168
+    ],
+    "origin": [
+      88,
+      160
+    ],
+    "collision": [
+      124,
+      54,
+      0,
+      -26
+    ],
+    "occluder": true,
+    "light": [
+      0.9,
+      0.6,
+      0.3,
+      0.9
+    ]
+  },
+  "watchtower": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      120,
+      190
+    ],
+    "origin": [
+      60,
+      186
+    ],
+    "collision": [
+      90,
+      20,
+      0,
+      -10
+    ],
+    "occluder": true
+  },
+  "bridge_rail": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      68,
+      40
+    ],
+    "origin": [
+      34,
+      38
+    ],
+    "collision": [
+      60,
+      6,
+      0,
+      -3
+    ],
+    "occluder": false
+  },
+  "scarecrow": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      44,
+      74
+    ],
+    "origin": [
+      22,
+      72
+    ],
+    "collision": [
+      10,
+      6,
+      0,
+      -3
+    ],
+    "occluder": false
+  },
+  "market_stall": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      132,
+      104
+    ],
+    "origin": [
+      66,
+      100
+    ],
+    "collision": [
+      118,
+      34,
+      0,
+      -16
+    ],
+    "occluder": true,
+    "light": [
+      0.9,
+      0.6,
+      0.3,
+      0.8
+    ]
+  },
+  "notice_board": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      84,
+      76
+    ],
+    "origin": [
+      42,
+      74
+    ],
+    "collision": [
+      72,
+      10,
+      0,
+      -5
+    ],
+    "occluder": false
+  },
+  "workbench": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      76,
+      54
+    ],
+    "origin": [
+      38,
+      52
+    ],
+    "collision": [
+      60,
+      14,
+      0,
+      -7
+    ],
+    "occluder": false
+  },
+  "guild_hall": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      264,
+      216
+    ],
+    "origin": [
+      132,
+      208
+    ],
+    "collision": [
+      190,
+      54,
+      0,
+      -26
+    ],
+    "occluder": true,
+    "light": [
+      0.95,
+      0.66,
+      0.34,
+      1.0
+    ]
+  },
+  "banner": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      26,
+      72
+    ],
+    "origin": [
+      13,
+      70
+    ],
+    "collision": [
+      8,
+      5,
+      0,
+      -2
+    ],
+    "occluder": false
+  }
+}

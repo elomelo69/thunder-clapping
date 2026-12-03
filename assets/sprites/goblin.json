@@ -1,0 +1,47 @@
+{
+  "size": 48,
+  "columns": 6,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "se",
+    "e",
+    "ne"
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    {
+      "name": "walk",
+      "frames": 6,
+      "fps": 9,
+      "loop": true
+    },
+    {
+      "name": "attack",
+      "frames": 4,
+      "fps": 12,
+      "loop": false
+    },
+    {
+      "name": "hurt",
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    {
+      "name": "death",
+      "frames": 6,
+      "fps": 8,
+      "loop": false
+    }
+  ],
+  "texture": "goblin.png"
+}

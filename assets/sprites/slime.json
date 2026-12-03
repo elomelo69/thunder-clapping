@@ -1,0 +1,47 @@
+{
+  "size": 48,
+  "columns": 5,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "se",
+    "e",
+    "ne"
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    {
+      "name": "walk",
+      "frames": 4,
+      "fps": 9,
+      "loop": true
+    },
+    {
+      "name": "attack",
+      "frames": 4,
+      "fps": 10,
+      "loop": false
+    },
+    {
+      "name": "hurt",
+      "frames": 2,
+      "fps": 8,
+      "loop": false
+    },
+    {
+      "name": "death",
+      "frames": 5,
+      "fps": 7,
+      "loop": false
+    }
+  ],
+  "texture": "slime.png"
+}

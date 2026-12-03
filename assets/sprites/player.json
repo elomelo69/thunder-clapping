@@ -1,0 +1,71 @@
+{
+  "size": 48,
+  "columns": 8,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "se",
+    "e",
+    "ne"
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    {
+      "name": "walk",
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    {
+      "name": "run",
+      "frames": 8,
+      "fps": 14,
+      "loop": true
+    },
+    {
+      "name": "punch_light",
+      "frames": 4,
+      "fps": 16,
+      "loop": false
+    },
+    {
+      "name": "punch_heavy",
+      "frames": 5,
+      "fps": 12,
+      "loop": false
+    },
+    {
+      "name": "kick",
+      "frames": 5,
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "name": "dodge",
+      "frames": 4,
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "name": "hurt",
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    {
+      "name": "death",
+      "frames": 6,
+      "fps": 8,
+      "loop": false
+    }
+  ],
+  "texture": "player.png"
+}

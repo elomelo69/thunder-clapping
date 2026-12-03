@@ -1,0 +1,53 @@
+{
+  "size": 64,
+  "columns": 7,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "se",
+    "e",
+    "ne"
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "frames": 4,
+      "fps": 5,
+      "loop": true
+    },
+    {
+      "name": "walk",
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    {
+      "name": "attack",
+      "frames": 5,
+      "fps": 10,
+      "loop": false
+    },
+    {
+      "name": "special",
+      "frames": 6,
+      "fps": 9,
+      "loop": false
+    },
+    {
+      "name": "hurt",
+      "frames": 2,
+      "fps": 9,
+      "loop": false
+    },
+    {
+      "name": "death",
+      "frames": 7,
+      "fps": 7,
+      "loop": false
+    }
+  ],
+  "texture": "boss.png"
+}

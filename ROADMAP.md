@@ -1,0 +1,92 @@
+# Thunder Clapping — Roadmap
+
+The previous dinosaur / mech / post-apocalyptic direction is retired. Only reusable technical
+systems were kept (engine setup, sprite and tile libraries, state autoloads, combat, UI framework,
+save system, procedural asset pipeline, world builder). This roadmap covers the fantasy farming
+adventure direction only.
+
+## Milestone 1 — Re-grounding (done)
+
+- [x] Audit the old build and list systems worth keeping.
+- [x] Replace the cast and art direction with Ashraful, Talukdar, Elder Rahima, Merchant Rafi,
+      Guildmaster Karim, Mitu; goblin, slime, ogre, Gorehorn boss.
+- [x] Rewrite the world as one continuous forest / village / farm / boss-clearing map.
+- [x] Keep the 48 px skeletal actor generator, tile/prop generator and audio generator.
+- [x] Update menu, HUD, dialogue and the scene router to the new theme.
+
+## Milestone 2 — Story and village (done)
+
+- [x] Intro: storm, waking in the wood, Talukdar, walk to Ashmara, Elder Rahima's welcome.
+- [x] Objectives in the HUD, story flags, checkpoint at the forest spawn.
+- [x] Village with five buildings, well, market, notice board, workbench, lanterns, banners,
+      campfire, fences and vegetation detail.
+- [x] Depth-sorted props and actors (buildings occlude the player correctly).
+- [x] NPC dialogue with story-aware lines.
+
+## Milestone 3 — Farming and gathering (done)
+
+- [x] Till / plant / water / grow / harvest loop with 14 field plots.
+- [x] Rice, carrots and cabbage with per-crop growth stages and art.
+- [x] Tree felling with axes, rock mining, fibre gathering, node respawn.
+- [x] Workbench crafting: iron axe, iron sword, herbal tonic.
+- [x] Farm state saved and restored.
+
+## Milestone 4 — Economy (done)
+
+- [x] Coins, per-item buy/sell prices, merchant shop panel.
+- [x] Daily rotating supply contract with coin + XP reward.
+- [x] Selling harvested crops and gathered materials.
+
+## Milestone 5 — Raid and guild (done)
+
+- [x] Goblin raid event after two harvests: five raiders, combat music, objective.
+- [x] Guild invitation after the raid; guild hall commission board.
+- [x] Three rotating commissions, one active at a time, kill tracking, coin/XP/guild XP rewards.
+- [x] Bronze → Iron → Silver → Gold rank progression.
+- [x] Boss encounter: Gorehorn in the eastern clearing, gated by a trigger zone.
+
+## Milestone 6 — Verification and documentation (done)
+
+- [x] Headless integration suite (106 checks) covering state, data, assets, combat, farming,
+      economy, guild, saves and world assembly.
+- [x] Visual QA of the village and farm via captured frames; fixed depth sorting, plaza layout,
+      empty objective panel and missing icon.
+- [x] README, design document, roadmap, asset licences, development report, test report.
+
+## Next — deepening the life sim
+
+1. **NPC schedules and affinity.** Give each villager a simple daily route (home → well → market →
+   home), walk animations already exist in the NPC sheets. Add per-NPC affinity points, a gifts
+   tab in dialogue, and small perks (seed discount, free potion, extra commission slot).
+2. **Quest data file.** Move the hard-coded story beats into a data-driven quest list with
+   prerequisites, so new side quests do not require touching `world.gd`.
+3. **More crops and seasons.** Add potato and wheat, a season field in `Game`, and crop viability
+   per season; winter slows growth and changes the tile palette.
+4. **Weather effects on farming.** Rain waters plots for free, storms damage exposed crops unless
+   covered, and lightning can strike trees for free wood (with a risk).
+
+## Next — combat and dungeons
+
+5. **Enemy variety and behaviour.** Ranged goblin archers, slime splits, ogre charge with a wall
+   stun; add a small patrol/leash state so monsters do not chase across the whole map.
+6. **Dungeon region.** A cave entrance in the eastern wood with two rooms, a locked door keyed to
+   guild rank Iron, and a mini-boss.
+7. **Equipment slots.** Separate weapon/armour slots with stats, replacing the current "sword in
+   inventory adds damage" rule; blacksmith upgrade tiers for the axe and sword.
+8. **Boss phases.** Gorehorn enrages below 40% health, summons two goblins and adds a charging
+   attack with a longer telegraph.
+
+## Next — presentation and platform
+
+9. **Controller support** and remappable input; on-screen prompts that swap glyphs.
+10. **Audio pass.** Footsteps per surface, rain muffling, combat mix ducking, village chatter.
+11. **Accessibility.** Larger UI scale option, reduced screen shake, damage-number toggle,
+    hold-to-attack alternative.
+12. **Performance and polish.** Object pooling for damage popups and particles, a frame-time budget
+    check on low-end hardware, and a proper fade between regions.
+
+## Explicitly out of scope
+
+- Dinosaurs, vehicles, mechs, guns and the post-apocalyptic setting.
+- Multiplayer, live service features, monetisation.
+- 3D rendering.

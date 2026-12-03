@@ -1,0 +1,59 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/actors/enemy.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://src/combat/hurtbox.gd" id="2_hurt"]
+[ext_resource type="Texture2D" path="res://assets/art/fx/shadow.png" id="3_shadow"]
+[ext_resource type="Script" path="res://src/ui/health_bar.gd" id="6_healthbar"]
+
+[sub_resource type="RectangleShape2D" id="body_shape"]
+size = Vector2(13, 10)
+
+[sub_resource type="RectangleShape2D" id="hurt_shape"]
+size = Vector2(15, 18)
+
+[sub_resource type="CircleShape2D" id="atk_shape"]
+radius = 15.0
+
+[node name="Enemy" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 3
+script = ExtResource("1_enemy")
+
+[node name="BodyShape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -4)
+shape = SubResource("body_shape")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.65)
+position = Vector2(0, -1)
+texture = ExtResource("3_shadow")
+scale = Vector2(0.6, 0.6)
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+offset = Vector2(0, -19)
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 64
+collision_mask = 0
+monitoring = false
+monitorable = true
+script = ExtResource("2_hurt")
+
+[node name="Shape" type="CollisionShape2D" parent="Hurtbox"]
+position = Vector2(0, -13)
+shape = SubResource("hurt_shape")
+
+[node name="AttackArea" type="Area2D" parent="."]
+collision_layer = 16
+collision_mask = 32
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionShape2D" parent="AttackArea"]
+shape = SubResource("atk_shape")
+disabled = true
+
+[node name="HealthBar" type="Node2D" parent="."]
+position = Vector2(0, -40)
+visible = false
+script = ExtResource("6_healthbar")

@@ -1,0 +1,32 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/world/resource_node.gd" id="1_res"]
+[ext_resource type="Script" path="res://src/world/interact_zone.gd" id="2_zone"]
+[ext_resource type="Texture2D" path="res://assets/art/fx/shadow.png" id="3_shadow"]
+
+[sub_resource type="RectangleShape2D" id="res_shape"]
+size = Vector2(20, 10)
+
+[sub_resource type="CircleShape2D" id="zone_shape"]
+radius = 24.0
+
+[node name="ResourceNode" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_res")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.45)
+position = Vector2(0, -2)
+texture = ExtResource("3_shadow")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -5)
+shape = SubResource("res_shape")
+
+[node name="InteractZone" type="Area2D" parent="."]
+script = ExtResource("2_zone")
+
+[node name="Shape" type="CollisionShape2D" parent="InteractZone"]
+position = Vector2(0, -8)
+shape = SubResource("zone_shape")

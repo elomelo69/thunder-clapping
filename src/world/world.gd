@@ -1,0 +1,681 @@
+extends Node2D
+## Ashmara region: integrates terrain, NPCs, farming, economy, story beats,
+## the monster raid and the adventurers' guild.
+
+const PLAYER_SCENE := preload("res://src/actors/player.tscn")
+const ENEMY_SCENE := preload("res://src/actors/enemy.tscn")
+const NPC_SCENE := preload("res://src/actors/npc.tscn")
+
+@onready var ground: TileMapLayer = $Ground
+@onready var overlay_layer: TileMapLayer = $OverlayLayer
+@onready var entities: Node2D = $Entities
+@onready var weather_root: Node2D = $Weather
+@onready var canvas_mod: CanvasModulate = $CanvasModulate
+
+var builder: WorldBuilder
+var player: Player
+var hud: HUD
+var dialogue: DialogueBox
+var pause_menu: PauseMenu
+var game_over: GameOverScreen
+var shop: ShopPanel
+var craft: CraftPanel
+var guild: GuildPanel
+var notice: NoticePanel
+var inventory: InventoryPanel
+var weather: WeatherSystem
+
+var _npcs: Dictionary = {}
+var _raid_active := false
+var _raid_enemies: Array[Enemy] = []
+var _boss: Enemy = null
+var _boss_fight := false
+var _lightning := 0.0
+var _env_color := Color(1, 1, 1)
+var _music := ""
+var _amb := ""
+var _region := ""
+var _intro_running := false
+var _game_over_shown := false
+
+
+func _ready() -> void:
+	add_to_group("world")
+	Game.run_active = true
+	builder = WorldBuilder.new()
+	builder.build(ground, overlay_layer, entities)
+	_spawn_player()
+	_create_ui()
+	_spawn_npcs()
+	_create_stations()
+	_create_triggers()
+	_spawn_regular_monsters()
+	_spawn_boss()
+	weather = WeatherSystem.new()
+	weather_root.add_child(weather)
+	weather.set_weather(Game.weather)
+	weather.lightning.connect(_on_lightning)
+	Audio.play_music("explore")
+	Audio.play_ambience("forest")
+	_music = "explore"
+	_amb = "forest"
+	_region = "forest"
+	_connect_plots()
+	Game.day_changed.connect(_on_day_changed)
+	Game.level_gained.connect(_on_level_up)
+	if "--shot" in OS.get_cmdline_user_args():
+		Game.flags["intro_done"] = true
+		Game.flags["village_reached"] = true
+		player.controllable = true
+		_take_screenshot("--farm" in OS.get_cmdline_user_args())
+		return
+	if Game.flags.get("intro_done", false):
+		player.controllable = true
+		if Game.objective != "":
+			Game.set_objective(Game.objective)
+		_restore_raid_if_needed()
+		CombatFX.toast_banner(hud, "Ashmara Village")
+	else:
+		_play_intro()
+	_update_environment(0.016)
+
+
+func _spawn_player() -> void:
+	player = PLAYER_SCENE.instantiate() as Player
+	var spawn := Game.checkpoint
+	if Saves.loaded_position != Vector2.ZERO:
+		spawn = Saves.loaded_position
+		Saves.loaded_position = Vector2.ZERO
+	player.position = spawn
+	entities.add_child(player)
+	player.add_to_group("player")
+	player.died.connect(_on_player_died)
+	player.controllable = false
+	if player.camera:
+		player.camera.limit_left = 0
+		player.camera.limit_top = 0
+		player.camera.limit_right = WorldBuilder.W * WorldBuilder.TILE
+		player.camera.limit_bottom = WorldBuilder.H * WorldBuilder.TILE
+		player.camera.add_to_group("shake_camera")
+	player.health = Game.player_health if Game.player_health > 0.0 else Game.player_max_health
+
+
+func _create_ui() -> void:
+	hud = HUD.new()
+	add_child(hud)
+	hud.bind_player(player)
+
+	dialogue = DialogueBox.new()
+	add_child(dialogue)
+
+	shop = ShopPanel.new()
+	add_child(shop)
+	craft = CraftPanel.new()
+	add_child(craft)
+	guild = GuildPanel.new()
+	add_child(guild)
+	notice = NoticePanel.new()
+	add_child(notice)
+	inventory = InventoryPanel.new()
+	add_child(inventory)
+
+	pause_menu = PauseMenu.new()
+	add_child(pause_menu)
+	pause_menu.save_requested.connect(_save_game)
+	pause_menu.settings_requested.connect(func() -> void: pause_menu.show_settings())
+	pause_menu.menu_requested.connect(_quit_to_menu)
+
+	game_over = GameOverScreen.new()
+	add_child(game_over)
+	game_over.retry_requested.connect(_retry)
+	game_over.menu_requested.connect(_quit_to_menu)
+
+
+func _spawn_npcs() -> void:
+	_add_npc("talukdar", "Talukdar", "npc_farmer", Vector2(72, 46), "sw")
+	_add_npc("rahima", "Elder Rahima", "npc_villager", Vector2(27, 35.4), "s")
+	_add_npc("rafi", "Merchant Rafi", "npc_villager", Vector2(29, 35.2), "s")
+	_add_npc("karim", "Guildmaster Karim", "npc_villager", Vector2(34, 25.4), "s")
+	_add_npc("mitu", "Mitu", "npc_child", Vector2(36, 35.5), "w")
+
+
+func _add_npc(id: String, speaker: String, sheet: String, tile: Vector2, face: String) -> void:
+	var npc := NPC_SCENE.instantiate() as Npc
+	npc.npc_id = id
+	npc.speaker = speaker
+	npc.sheet_name = sheet
+	npc.face_dir = face
+	npc.position = builder.tile_pos(tile.x, tile.y)
+	npc.name = "Npc_" + id
+	entities.add_child(npc)
+	npc.zone.used.connect(func(_p: Node) -> void: _talk_to(id))
+	_npcs[id] = npc
+
+
+func _create_stations() -> void:
+	_add_station(builder.anchors.get("market", Vector2.ZERO) + Vector2(0, 18),
+		"Browse the market", _open_shop)
+	_add_station(builder.anchors.get("board", Vector2.ZERO) + Vector2(0, 16),
+		"Read the notice board", _open_notice)
+	_add_station(builder.anchors.get("workbench", Vector2.ZERO) + Vector2(0, 12),
+		"Use the workbench", _open_craft)
+
+
+func _add_station(pos: Vector2, prompt: String, cb: Callable) -> void:
+	if pos == Vector2.ZERO:
+		return
+	var zone := InteractZone.new()
+	zone.prompt = prompt
+	zone.position = pos
+	var shape := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = 24.0
+	shape.shape = circle
+	zone.add_child(shape)
+	zone.used.connect(func(_p: Node) -> void: cb.call())
+	entities.add_child(zone)
+
+
+func _create_triggers() -> void:
+	var village := _make_trigger(Vector2(45, 33), Vector2(120, 90))
+	village.body_entered.connect(func(_b: Node) -> void: _on_village_entered())
+
+	var boss_zone := _make_trigger(Vector2(70, 12), Vector2(150, 110))
+	boss_zone.body_entered.connect(func(_b: Node) -> void: _on_boss_zone())
+
+
+func _make_trigger(tile: Vector2, size: Vector2) -> Area2D:
+	var area := Area2D.new()
+	area.position = builder.tile_pos(tile.x, tile.y)
+	area.collision_layer = 0
+	area.collision_mask = 2
+	area.monitoring = true
+	var shape := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = size
+	shape.shape = rect
+	area.add_child(shape)
+	entities.add_child(area)
+	return area
+
+
+func _spawn_regular_monsters() -> void:
+	for spawn: Array in [
+		["goblin", 61, 37], ["goblin", 66, 33], ["goblin", 73, 47],
+		["slime", 52, 42], ["slime", 56, 44], ["slime", 63, 46],
+		["goblin", 48, 38], ["slime", 61, 25],
+	]:
+		_spawn_enemy(String(spawn[0]), float(spawn[1]), float(spawn[2]))
+
+
+func _spawn_enemy(kind: String, tx: float, ty: float, patrol_radius := 1.0) -> Enemy:
+	var e := ENEMY_SCENE.instantiate() as Enemy
+	if e == null:
+		return null
+	e.configure(kind)
+	e.position = builder.tile_pos(tx, ty)
+	e.name = "Enemy_%s_%d" % [kind, entities.get_child_count()]
+	entities.add_child(e)
+	_raid_enemies.append(e)
+	if kind == "boss":
+		_boss = e
+	return e
+
+
+func _spawn_boss() -> void:
+	if Game.flags.get("boss_defeated", false):
+		return
+	var boss := _spawn_enemy("boss", 70, 11)
+	if boss == null:
+		return
+	boss.name = "Gorehorn"
+	boss.set_physics_process(false)
+	boss.died.connect(_on_boss_died)
+	boss.health_changed.connect(func(cur: float, mx: float) -> void:
+		if _boss_fight:
+			hud.update_boss(cur, mx))
+
+
+func _connect_plots() -> void:
+	for plot: FarmPlot in builder.plots:
+		plot.harvested.connect(_on_harvest)
+
+
+# ------------------------------------------------------------------- story
+func _play_intro() -> void:
+	_intro_running = true
+	player.controllable = false
+	canvas_mod.color = Color(0.28, 0.3, 0.46)
+	await get_tree().create_timer(0.8).timeout
+	await dialogue.run("", [
+		"Rain. Then a white flash.",
+		"Ashraful had been lying beside the road, empty pockets, empty stomach.",
+		"The storm took him somewhere else.",
+	])
+	Router.flash(Color(1.0, 0.98, 0.9, 0.95), 0.5)
+	Audio.play_sfx("thunder", 0.0, 1.0)
+	await get_tree().create_timer(0.9).timeout
+	Audio.play_music("village", 1.5)
+	await dialogue.run("Talukdar", [
+		"Hey. Hey! Can you hear me?",
+		"...You are alive. Good. The storm dropped you right in my clearing.",
+		"I am Talukdar. I farm south of here. Can you stand?",
+	])
+	await dialogue.run("Ashraful", [
+		"...I think so. Where is this?",
+		"Ashmara, boy. The edge of the world, some say.",
+	])
+	await dialogue.run("Talukdar", [
+		"Come to the village when you catch your breath. Follow the road west.",
+		"Everyone works here. Even the ones who arrive by lightning.",
+	])
+	Game.flags["intro_done"] = true
+	Game.flags["met_farmer"] = true
+	Game.set_objective("Follow Talukdar to Ashmara village (west).")
+	Game.time_of_day = 8.0 * 60.0
+	weather.set_weather("clear")
+	player.controllable = true
+	_intro_running = false
+	CombatFX.toast_banner(hud, "Ashmara Village")
+
+
+func _on_village_entered() -> void:
+	if not Game.flags.get("intro_done", false):
+		return
+	if Game.flags.get("village_reached", false):
+		return
+	Game.flags["village_reached"] = true
+	Game.checkpoint = Vector2(28 * 32, 33 * 32)
+	if _npcs.has("talukdar"):
+		var farmer: Npc = _npcs["talukdar"]
+		farmer.global_position = builder.tile_pos(42.5, 33.5)
+		farmer.set_facing(Vector2.RIGHT)
+	player.controllable = false
+	await get_tree().create_timer(0.3).timeout
+	await dialogue.run("Talukdar", [
+		"There she is. Ashmara. Small, stubborn, and still standing.",
+		"Take this hoe, a watering can, and my old axe. The field south of the plaza is yours.",
+		"Plant these seeds. Water them. In a few days you eat - or you sell.",
+	])
+	Game.add_item("hoe", 1)
+	Game.add_item("water", 1)
+	Game.add_item("axe", 1)
+	Game.add_item("seed_rice", 4)
+	Game.add_item("seed_carrot", 3)
+	Game.add_item("seed_cabbage", 2)
+	Game.add_coins(25)
+	Audio.play_sfx("pickup", 0.05, 0.9)
+	Game.flags["tools_given"] = true
+	Game.set_objective("Till a plot at the farm (south) and plant seeds.")
+	await dialogue.run("Merchant Rafi", [
+		"New face! Rafi runs the stall. Seeds, tonics, a fair price.",
+		"Bring me crops and I will bring you coin. The notice board has supply contracts.",
+	])
+	player.controllable = true
+	Game.notify("Press I for your satchel.")
+
+
+func _on_harvest(_crop: String) -> void:
+	var harvests := int(Game.flags.get("harvests", 0))
+	if harvests == 1:
+		Game.set_objective("Grow more crops or sell the harvest at the market.")
+	if harvests >= 2 and not bool(Game.flags.get("raid_done", false)) \
+			and not bool(Game.flags.get("raid_started", false)):
+		await get_tree().create_timer(1.2).timeout
+		_start_raid()
+
+
+func _start_raid() -> void:
+	if _raid_active or bool(Game.flags.get("raid_done", false)):
+		return
+	_raid_active = true
+	Game.flags["raid_started"] = true
+	player.controllable = false
+	await Router.fade_out(0.8)
+	Game.time_of_day = 21.0 * 60.0
+	weather.set_weather("storm")
+	Audio.play_music("boss", 1.0)
+	await Router.fade_in(0.7)
+	await dialogue.run("Elder Rahima", [
+		"Monsters on the east road! They smelled the harvest.",
+		"Ashraful - you fought on the road, did you not? Please. Hold them here.",
+	])
+	Game.set_objective("Defend Ashmara! Defeat the raiders.")
+	player.controllable = true
+	_spawn_raid_wave()
+
+
+func _spawn_raid_wave() -> void:
+	_raid_enemies.clear()
+	for spawn: Array in [
+		["goblin", 46, 31], ["goblin", 47, 35], ["goblin", 44, 33],
+		["slime", 45, 29], ["ogre", 48, 33],
+	]:
+		var e := _spawn_enemy(String(spawn[0]), float(spawn[1]), float(spawn[2]))
+		if e != null:
+			e.died.connect(_on_raid_enemy_died)
+	CombatFX.toast_banner(hud, "DEFEND ASHMARA")
+
+
+func _on_raid_enemy_died(_e: Enemy) -> void:
+	call_deferred("_check_raid_cleared")
+
+
+func _check_raid_cleared() -> void:
+	if not _raid_active:
+		return
+	for e in _raid_enemies:
+		if is_instance_valid(e) and not e.dead:
+			return
+	_raid_cleared()
+
+
+func _raid_cleared() -> void:
+	_raid_active = false
+	Game.flags["raid_done"] = true
+	player.controllable = false
+	Audio.play_music("village", 1.2)
+	weather.set_weather("clear")
+	Game.time_of_day = 7.0 * 60.0
+	Game.add_xp(70)
+	Game.add_coins(90)
+	await get_tree().create_timer(1.0).timeout
+	await dialogue.run("Elder Rahima", [
+		"It is over. You stood between them and our homes.",
+		"Talukdar was right about you.",
+	])
+	await dialogue.run("Guildmaster Karim", [
+		"I saw that fight. Footwork, timing, no panic.",
+		"The adventurers' guild needs people like you. Come to the hall north of the plaza.",
+	])
+	Game.flags["guild_unlocked"] = true
+	Game.set_objective("Visit the Adventurers' Guild north of the plaza.")
+	player.controllable = true
+	CombatFX.toast_banner(hud, "GUILD UNLOCKED")
+
+
+func _restore_raid_if_needed() -> void:
+	if bool(Game.flags.get("raid_started", false)) and not bool(Game.flags.get("raid_done", false)):
+		_raid_active = true
+		_spawn_raid_wave()
+		Game.set_objective("Defend Ashmara! Defeat the raiders.")
+
+
+func _talk_to(id: String) -> void:
+	var npc: Npc = _npcs.get(id)
+	if npc == null:
+		return
+	player.controllable = false
+	player.facing = (npc.global_position - player.global_position).normalized()
+	match id:
+		"talukdar":
+			await dialogue.run("Talukdar", _talukdar_lines())
+		"rahima":
+			await dialogue.run("Elder Rahima", _rahima_lines())
+		"rafi":
+			await dialogue.run("Merchant Rafi", [
+				"Seeds, tonics, and a good price on your harvest.",
+				"Step up to the stall whenever you like.",
+			])
+			player.controllable = true
+			_open_shop()
+			return
+		"karim":
+			await _guildmaster()
+		"mitu":
+			await dialogue.run("Mitu", [
+				"Did you really fall out of the sky?",
+				"When I grow up I want to hit monsters like you do.",
+				"...but also farm. Farming is safer.",
+			])
+	player.controllable = true
+
+
+func _talukdar_lines() -> Array:
+	if bool(Game.flags.get("raid_done", false)):
+		return [
+			"The field kept us fed through the raid. You kept us alive.",
+			"The guild will take you now. Go on - you earned it.",
+		]
+	if bool(Game.flags.get("tools_given", false)):
+		return [
+			"Water the crops after planting, or they will not grow.",
+			"Chop trees by the road for wood. Rocks give stone. Everything sells.",
+		]
+	return ["Follow the road west. The village is not far."]
+
+
+func _rahima_lines() -> Array:
+	if bool(Game.flags.get("raid_done", false)):
+		return [
+			"The guild hall is north of the plaza. Karim is waiting.",
+			"Rest when you need to. A hero who collapses is just a story.",
+		]
+	return [
+		"You arrived with the storm. Ashmara has seen stranger things.",
+		"Work the land first. A full stomach makes a steady hand.",
+	]
+
+
+func _guildmaster() -> void:
+	if not bool(Game.flags.get("raid_done", false)):
+		await dialogue.run("Guildmaster Karim", [
+			"The guild takes proven fighters only.",
+			"Show me you can protect this village, then we talk.",
+		])
+		return
+	if not bool(Game.flags.get("guild_joined", false)):
+		await dialogue.run("Guildmaster Karim", [
+			"Karim. Guildmaster of Ashmara.",
+			"You held the east road alone. That is enough for a Bronze badge.",
+			"Take commissions from the board. Hunt, report, get paid.",
+		])
+		Game.flags["guild_joined"] = true
+		Game.add_guild_xp(25)
+		Game._refresh_commissions()
+		Game.set_objective("Accept a commission at the guild.")
+		Audio.play_sfx("ui_confirm", 0.05, 0.9)
+		CombatFX.toast_banner(hud, "GUILD MEMBER - BRONZE")
+	player.controllable = true
+	guild.open()
+
+
+# ------------------------------------------------------------------ panels
+func _open_shop() -> void:
+	player.controllable = false
+	shop.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
+	shop.open()
+
+
+func _open_craft() -> void:
+	player.controllable = false
+	craft.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
+	craft.open()
+
+
+func _open_notice() -> void:
+	player.controllable = false
+	notice.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
+	notice.open()
+
+
+func _on_panel_closed() -> void:
+	player.controllable = true
+
+
+# -------------------------------------------------------------------- boss
+func _on_boss_zone() -> void:
+	if _boss == null or not is_instance_valid(_boss) or _boss.dead:
+		return
+	if _boss_fight:
+		return
+	_boss_fight = true
+	_boss.set_physics_process(true)
+	hud.show_boss("Gorehorn, the Old Road Ogre", _boss.max_health)
+	Audio.play_music("boss", 1.0)
+	Game.set_objective("Defeat Gorehorn.")
+	await dialogue.run("Gorehorn", [
+		"SMALL. THING. THIS ROAD IS MINE.",
+		"COME. I WILL PLANT YOU.",
+	])
+	player.controllable = true
+
+
+func _on_boss_died(_e: Enemy) -> void:
+	_boss_fight = false
+	hud.hide_boss()
+	Game.flags["boss_defeated"] = true
+	Game.add_coins(120)
+	Game.add_xp(80)
+	Game.set_objective("Gorehorn is dead. The east wood is safe.")
+	Audio.play_music("explore", 1.5)
+	CombatFX.toast_banner(hud, "GOREHORN DEFEATED")
+
+
+# ------------------------------------------------------------------ events
+func _on_day_changed(day: int) -> void:
+	CombatFX.toast_banner(hud, "Day %d" % day)
+	if weather.current() == "rain" or weather.current() == "storm":
+		for plot: FarmPlot in builder.plots:
+			plot.water_plant()
+
+
+func _on_level_up(lv: int) -> void:
+	CombatFX.toast_banner(hud, "LEVEL %d" % lv)
+
+
+func _on_lightning() -> void:
+	_lightning = 1.0
+	player.camera.shake(2.0, 0.3)
+
+
+func _on_player_died() -> void:
+	if _game_over_shown:
+		return
+	_game_over_shown = true
+	Game.player_health = 0.0
+	await get_tree().create_timer(1.4).timeout
+	game_over.show_screen()
+
+
+func _retry() -> void:
+	Game.player_health = Game.player_max_health
+	Game.player_stamina = Game.player_max_health
+	Game.checkpoint = Vector2(27 * 32, 34 * 32)
+	Router.change_scene("res://src/world/world.tscn")
+
+
+func _quit_to_menu() -> void:
+	Game.run_active = false
+	get_tree().paused = false
+	Router.change_scene("res://src/ui/main_menu.tscn")
+
+
+func _save_game() -> void:
+	if Saves.save_game(player.global_position):
+		Game.notify("Game saved.")
+		Audio.play_sfx("ui_confirm", 0.05, 0.8)
+	else:
+		Game.notify("Save failed.")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if event.is_action_pressed("pause") and player != null and not _intro_running:
+		get_viewport().set_input_as_handled()
+		pause_menu.open()
+		return
+	if event.is_action_pressed("inventory"):
+		get_viewport().set_input_as_handled()
+		player.controllable = false
+		inventory.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
+		inventory.open()
+		return
+	if event.is_action_pressed("quick_save"):
+		_save_game()
+		return
+	if event.is_action_pressed("quick_load"):
+		if Saves.load_game():
+			Router.change_scene("res://src/world/world.tscn")
+		return
+	if event.is_action_pressed("debug_event"):
+		Game.flags["raid_done"] = false
+		Game.flags["raid_started"] = false
+		_start_raid()
+
+
+# --------------------------------------------------------------- ambience
+func _process(delta: float) -> void:
+	if player == null:
+		return
+	_update_environment(delta)
+	_update_region_audio()
+
+
+func _nearest_checkpoint() -> Vector2:
+	var in_village := player.global_position.x < 45 * 32 \
+		and player.global_position.y > 20 * 32 and player.global_position.y < 44 * 32
+	if in_village:
+		return Vector2(player.global_position.x, player.global_position.y - 8)
+	return Game.checkpoint
+
+
+func _update_environment(delta: float) -> void:
+	var h := Game.time_of_day / 60.0
+	var night := Color(0.38, 0.42, 0.66)
+	var dawn := Color(0.88, 0.72, 0.68)
+	var day := Color(1.0, 0.99, 0.95)
+	var col: Color
+	if h < 4.5:
+		col = night
+	elif h < 6.5:
+		col = night.lerp(dawn, (h - 4.5) / 2.0)
+	elif h < 8.0:
+		col = dawn.lerp(day, (h - 6.5) / 1.5)
+	elif h < 17.5:
+		col = day
+	elif h < 19.5:
+		col = day.lerp(dawn, (h - 17.5) / 2.0)
+	elif h < 21.0:
+		col = dawn.lerp(night, (h - 19.5) / 1.5)
+	else:
+		col = night
+	if Game.weather == "rain" or Game.weather == "storm":
+		col = col.lerp(Color(0.6, 0.68, 0.82), 0.35)
+	_lightning = maxf(0.0, _lightning - delta * 3.5)
+	_env_color = _env_color.lerp(col, clampf(delta * 1.2, 0.0, 1.0))
+	canvas_mod.color = _env_color.lightened(minf(0.85, _lightning))
+
+
+func _update_region_audio() -> void:
+	var village := player.global_position.x < 45 * 32 \
+		and player.global_position.y > 18 * 32 and player.global_position.y < 46 * 32
+	var region := "village" if village else "forest"
+	if region == _region:
+		return
+	_region = region
+	var amb := "village" if village else "forest"
+	if amb != _amb:
+		_amb = amb
+		Audio.play_ambience(amb)
+	if not _raid_active and not _boss_fight:
+		var track := "village" if village else "explore"
+		if track != _music:
+			_music = track
+			Audio.play_music(track)
+
+
+func _take_screenshot(farm_view: bool = false) -> void:
+	await get_tree().create_timer(0.6).timeout
+	if farm_view:
+		player.global_position = builder.tile_pos(19, 43)
+	else:
+		player.global_position = builder.tile_pos(28, 36)
+	await get_tree().create_timer(1.0).timeout
+	var img := get_viewport().get_texture().get_image()
+	var file := "shot_farm.png" if farm_view else "shot_world.png"
+	var path := ProjectSettings.globalize_path("res://.tools/" + file)
+	img.save_png(path)
+	print("SCREENSHOT ", path)
+	get_tree().quit()

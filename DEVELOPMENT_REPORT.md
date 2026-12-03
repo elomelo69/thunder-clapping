@@ -1,0 +1,129 @@
+# Development Report
+
+## 1. Starting point
+
+The repository held a top-down action prototype built around a jungle setting: a 48 px skeletal
+character rig, a runtime sprite/tile library, a combat model (hurtboxes, hit-stop, camera shake),
+autoloads for state and saves, code-built UI panels, a procedural audio pipeline, and a pixel
+art generator. The theme was dinosaur / vehicle / post-apocalyptic and had no farming, economy,
+NPC relationships or guild structure.
+
+## 2. Audit and what was preserved
+
+Preserved without rewrite:
+
+- Godot 4 project configuration: 640 × 360, GL Compatibility, nearest filtering, pixel snapping,
+  layer names, autoload order and input actions.
+- `SpriteLibrary` / `TileLibrary` runtime builders and the JSON manifests behind them.
+- `Game`, `Audio`, `Router`, `Saves` autoloads, including the save serialization format.
+- Combat infrastructure: `Hurtbox`, `ShakeCamera`, `CombatFX`, the player state machine, enemy
+  wind-up/attack behaviour and health bars.
+- UI framework: modal panel base, dialogue box, HUD, inventory, shop, pause and settings menus.
+- Asset generators: `tools/gen_actors.py`, `tools/gen_world.py`, `tools/gen_audio.py`.
+- `WorldBuilder` approach (one scene, data-driven terrain and props) and the weather system.
+
+Replaced or removed:
+
+- All dinosaur / vehicle / apocalypse references in copy, objectives, cast and world layout.
+- The linear "arena" map and its story triggers.
+- Obsolete actor sheets (`thug`, `skirmisher`, `brute`, `npc_elder`, `npc_hunter`) were removed
+  from `assets/sprites/`; the generator still knows the body archetypes but no longer ships them.
+
+## 3. Delivered milestones
+
+The requested priority order was followed end to end.
+
+1. **Audit** — completed; see section 2.
+2. **Roadmap** — the old direction was deleted from `ROADMAP.md` and replaced with the fantasy
+   milestone list.
+3. **Forest and remote village** — a single 80 × 56 map built by `WorldBuilder`: stochastically
+   placed forest with clearing, worn dirt and cobble paths, a village of five buildings, well,
+   market, notice board, workbench, lanterns, banners, fences, flowers and a farm track. Ground
+   edges are eroded per cell so paths do not read as rectangles.
+4. **Intro storyline** — spawn beside the road, Talukdar's rescue dialogue, a walk-to-village
+   objective, Elder Rahima's welcome, and the gift of hoe, watering can and seeds. Story beats are
+   flag-driven so reloading resumes at the right step.
+5. **Farming and gathering** — 14 plots with till/plant/water/grow/harvest; rice, carrot and
+   cabbage; trees, rocks and fibre with depletion and respawn; workbench crafting.
+6. **Village economy** — coins, buy/sell prices, a merchant panel and a rotating daily supply
+   contract that consumes crops or wood for a coin and XP bonus.
+7. **Monster attack** — after two harvests, five raiders (goblins plus an ogre) attack the village
+   with combat music, a locked camera shake, an objective and a raid-cleared flag. If the game is
+   saved mid-raid, `_restore_raid_if_needed()` reinstates the raiders.
+8. **Adventurers' guild** — Guildmaster Karim, a guild hall panel, three commissions per day, one
+   active commission, kill tracking through `Game.register_kill`, turn-in rewards and four ranks.
+9. **Hunting and progression** — XP curve, levels, four skills that now all have mechanical
+   effects (Power Strike, Nimble Step, Green Thumb, Thunder Fist), guild ranks and the Gorehorn
+   boss encounter in the eastern clearing.
+10. **Testing and debugging** — a 106-check headless suite, two visual QA passes, and the fixes
+    listed below.
+
+## 4. Technical decisions
+
+- **Runtime asset assembly.** `SpriteLibrary` and `TileLibrary` build `SpriteFrames` and `TileSet`
+  from PNGs and JSON at load time. This kept the pivot fast: re-skinning the cast required no
+  editor work and no fragile `.tres` files.
+- **One world scene.** `WorldBuilder` paints terrain arrays, then instantiates props, resource
+  nodes, plots and NPCs from metadata. Position anchors (`guild`, `market`, `board`, ...) are
+  exported for the world script, so story code never hard-codes pixel offsets.
+- **Y-sorting.** The `Entities` node is Y-sorted. Props are plain `Node2D` containers. An earlier
+  bug where actors always drew on top was traced to props also having `y_sort_enabled` set; a
+  nested sorter on each prop removed its subtree from the parent's sort. Removing that flag fixed
+  occlusion (buildings now hide the player when he walks behind them).
+- **Save model.** A single JSON payload assembled in `Game.save_data()` and restored in
+  `Game.load_data()`; `Saves` handles the file and position. Unknown keys are ignored so old saves
+  survive content changes.
+- **Damage flow.** Attacks query hurtbox areas rather than relying on physics callbacks, so a
+  single swing can hit several enemies exactly once via a per-swing target set.
+- **UI in code.** Panels are built from `PanelContainer`/`VBoxContainer` with a shared theme; no
+  scene files to maintain, and the whole UI scales with the 640 × 360 viewport.
+
+## 5. Defects found and fixed during this pass
+
+| Defect | Cause | Fix |
+| --- | --- | --- |
+| Actors rendered above roofs | props had `y_sort_enabled` nested under the sorted entity root | removed the per-prop flag |
+| Duplicate "Talk to Elder Rahima" prompt | a leftover interaction station duplicated the NPC zone | deleted the station |
+| Empty objective panel always visible | panel was created visible and never hidden | panel now hides when the objective string is empty |
+| Stone plaza dominated the village | one large cobble rectangle | plaza reduced to worn discs, stone only around the well and guild steps |
+| Checkerboard grass | grass variants included the two forest-floor tiles | grass limited to variants 0–5, forest mixes 6–7 |
+| Missing `iron_axe` icon | generator list omitted it | icon generated and imported |
+| Farm plots merged into one slab | soil tiles had no edging | soil now has a dark border and top highlight |
+| `Thunder Fist` skill had no effect | only declared in `Game.SKILLS` | light attacks gain +4 damage when learned |
+
+Earlier fixes carried in the same codebase: duplicate sprite animation names, a `ready` name clash
+on `FarmPlot`, a missing `metal` palette key, tuple literals where `Vector2` was required, and an
+empty `Tween` in `Audio.play_music`.
+
+## 6. Verification
+
+- Headless integration suite: **106 checks, 0 failures** (see `TEST_REPORT.md` for the breakdown).
+- World scene boots headless with no script errors; the title scene boots headless with no errors.
+- Visual QA frames: village (depth sorting, HUD, interaction prompt, NPC placement) and farm
+  (plots, path, scarecrow, workbench, fences). Both reviewed during development; the frames live in
+  `.tools/` (ignored by git).
+- The test runner leaves 8 `ObjectDB` instances at exit in headless mode, a known Godot shutdown
+  artefact from dynamically created nodes; it does not appear in normal scene runs.
+
+## 7. Known issues and risks
+
+- **Not played end-to-end by a human in this session.** The intro chain, raid completion, boss
+  fight, menus and settings were built and unit/integration tested where possible, but no automated
+  input test drives the full sequence. This is the main outstanding verification gap.
+- **Enemy movement** is direct steering with obstacle avoidance only through physics collisions;
+  dense tree clusters can trap a chasing monster.
+- **NPCs are static.** They have walk animations but no schedules or patrol routes.
+- **Balance is first-pass.** XP, coin rewards and monster health were chosen for a short demo.
+- **Terrain still reads blocky in places.** Paths are cell-eroded but remain 32 px quantised; a
+  decor overlay pass would soften them further.
+- **No profiling.** Frame time was not measured on low-end hardware; the scene is small enough that
+  no performance problem was observed, but this is not a measurement.
+- **Audio was not auditioned** in this session beyond confirming files load and the mixer runs.
+- **One save slot**, no migration version field beyond tolerant key handling.
+
+## 8. Repository state
+
+- Generated assets are committed (they are small and required to run).
+- `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.
+- `tests/test_runner.tscn` is the supported entry point for automated checks.
+- The project is ready to open in Godot 4.7 and play with the controls in `README.md`.

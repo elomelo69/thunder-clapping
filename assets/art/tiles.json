@@ -1,0 +1,42 @@
+{
+  "grass": {
+    "file": "tiles/grass.png",
+    "variants": 8,
+    "size": 32
+  },
+  "dirt": {
+    "file": "tiles/dirt.png",
+    "variants": 4,
+    "size": 32
+  },
+  "stone": {
+    "file": "tiles/stone.png",
+    "variants": 3,
+    "size": 32
+  },
+  "water": {
+    "file": "tiles/water.png",
+    "variants": 4,
+    "size": 32
+  },
+  "foam": {
+    "file": "tiles/foam.png",
+    "variants": 4,
+    "size": 32
+  },
+  "fringe": {
+    "file": "tiles/fringe.png",
+    "variants": 4,
+    "size": 32
+  },
+  "cliff": {
+    "file": "tiles/cliff.png",
+    "variants": 2,
+    "size": 32
+  },
+  "planks": {
+    "file": "tiles/planks.png",
+    "variants": 3,
+    "size": 32
+  }
+}
