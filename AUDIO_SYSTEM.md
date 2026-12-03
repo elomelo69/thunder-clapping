@@ -221,7 +221,11 @@ primary gain control.
   measurements; the final judgement of timbre, the ember bed and limiter
   behaviour needs human ears.
 - The soundtrack is still procedural. It is original but not composed
-  movement-by-movement; looping beds are 14–27 s long.
+  movement-by-movement; looping beds are 14–27 s long. The catalogue is 13 music
+  loops (menu/village/explore/storm/boss plus six regional themes and city)
+  reused across contexts rather than a unique track for every scene.
+- Weather and region ambience are one bed at a time (plus positional fire/water),
+  not a multi-layer mixer that adds wind + rain + birds dynamically.
 - Positional audio is implemented and hooked for the campfire and pond only;
   monsters, NPC chatter and crafting stations still use the global pools.
 - No occlusion, reverb zones or 3D panning beyond Godot's 2D attenuation.
