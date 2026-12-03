@@ -19,13 +19,46 @@ const ITEMS := {
 	"axe": {"name": "Woodcutter's Axe", "buy": 0, "sell": 0, "kind": "tool", "power": 1},
 	"iron_axe": {"name": "Iron Axe", "buy": 0, "sell": 0, "kind": "tool", "power": 2},
 	"sword": {"name": "Iron Sword", "buy": 0, "sell": 0, "kind": "weapon",
-		"slot": "weapon", "attack": 6.0},
+		"slot": "weapon", "attack": 6.0, "style": "sword"},
+	"dagger": {"name": "Iron Dagger", "buy": 140, "sell": 55, "kind": "weapon",
+		"slot": "weapon", "attack": 3.0, "style": "dagger"},
+	"war_axe": {"name": "War Axe", "buy": 260, "sell": 95, "kind": "weapon",
+		"slot": "weapon", "attack": 9.0, "style": "axe"},
+	"spear": {"name": "Boar Spear", "buy": 320, "sell": 120, "kind": "weapon",
+		"slot": "weapon", "attack": 7.0, "style": "spear"},
+	"bow": {"name": "Hunter's Bow", "buy": 380, "sell": 140, "kind": "weapon",
+		"slot": "weapon", "attack": 5.0, "style": "bow"},
 	"leather_vest": {"name": "Leather Vest", "buy": 0, "sell": 18, "kind": "armor",
 		"slot": "armor", "defense": 2.0},
+	"iron_vest": {"name": "Iron Cuirass", "buy": 0, "sell": 70, "kind": "armor",
+		"slot": "armor", "defense": 5.0},
 	"goblin_fang": {"name": "Goblin Fang", "buy": 0, "sell": 9, "kind": "trophy"},
 	"slime_gel": {"name": "Slime Gel", "buy": 0, "sell": 6, "kind": "trophy"},
 	"ogre_horn": {"name": "Ogre Horn", "buy": 0, "sell": 28, "kind": "trophy"},
 	"gorehorn_trophy": {"name": "Gorehorn's Horn", "buy": 0, "sell": 120, "kind": "trophy"},
+}
+
+## Combat styles. Every weapon maps to one of these profiles; fists are the
+## baseline so an unequipped Ashraful can still fight, badly.
+const STYLES := {
+	"fist": {"name": "Fists", "damage": 1.0, "stamina": 5.0, "reach": 24.0,
+		"radius": 13.0, "knockback": 120.0, "combo": 3, "crit": 0.0,
+		"speed": 1.0, "anim": "punch", "ranged": false, "range": 0.0},
+	"sword": {"name": "Sword", "damage": 1.18, "stamina": 6.0, "reach": 27.0,
+		"radius": 14.0, "knockback": 155.0, "combo": 3, "crit": 0.03,
+		"speed": 1.0, "anim": "punch", "ranged": false, "range": 0.0},
+	"dagger": {"name": "Dagger", "damage": 0.72, "stamina": 3.2, "reach": 21.0,
+		"radius": 11.0, "knockback": 80.0, "combo": 4, "crit": 0.14,
+		"speed": 1.45, "anim": "punch", "ranged": false, "range": 0.0},
+	"axe": {"name": "War Axe", "damage": 1.55, "stamina": 10.0, "reach": 29.0,
+		"radius": 18.0, "knockback": 290.0, "combo": 2, "crit": 0.02,
+		"speed": 0.72, "anim": "chop", "ranged": false, "range": 0.0},
+	"spear": {"name": "Spear", "damage": 1.1, "stamina": 6.5, "reach": 48.0,
+		"radius": 9.0, "knockback": 180.0, "combo": 2, "crit": 0.05,
+		"speed": 0.9, "anim": "punch", "ranged": false, "range": 0.0},
+	"bow": {"name": "Bow", "damage": 1.0, "stamina": 7.0, "reach": 0.0,
+		"radius": 0.0, "knockback": 60.0, "combo": 1, "crit": 0.06,
+		"speed": 0.8, "anim": "shoot", "ranged": true, "range": 300.0},
 }
 
 const CROPS := {
@@ -43,7 +76,21 @@ const RECIPES := [
 	 "desc": "Restores 40 health."},
 	{"id": "leather_vest", "name": "Leather Vest", "cost": {"fiber": 4, "wood": 2},
 	 "desc": "Sturdy hide: +2 defence while equipped."},
+	{"id": "dagger", "name": "Iron Dagger", "cost": {"wood": 1, "ore": 2, "fiber": 2},
+	 "desc": "Fast four-hit flurry with a high critical chance."},
+	{"id": "war_axe", "name": "War Axe", "cost": {"wood": 4, "stone": 3, "ore": 3},
+	 "desc": "Slow, wide, and heavy. Two-hit cleave."},
+	{"id": "spear", "name": "Boar Spear", "cost": {"wood": 5, "fiber": 3, "ore": 3},
+	 "desc": "Long thrust that outranges most monsters."},
+	{"id": "bow", "name": "Hunter's Bow", "cost": {"wood": 6, "fiber": 5, "ore": 1},
+	 "desc": "Fires arrows. Costs stamina per shot."},
+	{"id": "iron_vest", "name": "Iron Cuirass", "cost": {"ore": 6, "stone": 2, "fiber": 2},
+	 "desc": "Forged plate: +5 defence."},
 ]
+
+
+static func style_for(style: String) -> Dictionary:
+	return STYLES.get(style, STYLES["fist"])
 
 
 static func get_item(id: String) -> Dictionary:

@@ -37,6 +37,21 @@ func _slot_button(slot: String) -> Button:
 	return btn
 
 
+func _attribute_blurb(key: String) -> String:
+	match key:
+		"strength":
+			return "+0.9 attack per point"
+		"agility":
+			return "+2.2% speed, +1.2% crit"
+		"vitality":
+			return "+5 max health"
+		"endurance":
+			return "+8 stamina"
+		"intelligence":
+			return "+4% experience"
+	return ""
+
+
 func _refresh() -> void:
 	_clear_content()
 	var stats := HBoxContainer.new()
@@ -94,6 +109,30 @@ func _refresh() -> void:
 	gear_row.add_child(UITheme.label("Equipment", 8, UITheme.GOLD))
 	for slot: String in ["weapon", "armor"]:
 		gear_row.add_child(_slot_button(slot))
+
+	var attr_head := HBoxContainer.new()
+	attr_head.add_theme_constant_override("separation", 10)
+	_content.add_child(attr_head)
+	attr_head.add_child(UITheme.label("Attributes", 8, UITheme.GOLD))
+	attr_head.add_child(UITheme.label(
+		("%d skill point(s) to spend" % Game.skill_points) if Game.skill_points > 0
+		else "Skill points come from levelling", 8, UITheme.MUTED))
+	for key: String in Game.ATTRIBUTES:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_content.add_child(row)
+		var label_text := "%s  %d" % [Game.ATTRIBUTE_NAMES.get(key, key), Game.attribute(key)]
+		var info := UITheme.label(label_text, 8)
+		info.custom_minimum_size = Vector2(150, 10)
+		row.add_child(info)
+		row.add_child(UITheme.label(_attribute_blurb(key), 8, UITheme.MUTED))
+		if Game.skill_points > 0:
+			var plus := UITheme.button("+", 26)
+			plus.pressed.connect(func() -> void:
+				if Game.spend_skill_point(key):
+					Audio.play_sfx("ui_confirm", 0.05, 0.9)
+					_refresh())
+			row.add_child(plus)
 
 	_add_row(_content, "Skills", UITheme.GOLD)
 	if Game.skills.is_empty():

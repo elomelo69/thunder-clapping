@@ -1,26 +1,34 @@
 class_name Player
 extends CharacterBody2D
-## Ashraful: eight-directional movement, light/heavy attacks, dodge, tools,
-## stamina and interaction. Driven by a small explicit state machine.
+## Ashraful: eight-directional movement, weapon-driven combos, block/parry,
+## dodge, stamina, tools and interaction. Driven by a small explicit state
+## machine; the equipped weapon changes reach, speed, stamina and crit.
 
 signal health_changed(current: float, maximum: float)
 signal stamina_changed(current: float, maximum: float)
 signal prompt_changed(text: String)
 signal died
 signal struck(at: Vector2, heavy: bool)
+signal parried
+signal blocked
 
-enum State { IDLE, MOVE, ATTACK, DODGE, HURT, DEAD }
+enum State { IDLE, MOVE, ATTACK, DODGE, HURT, BLOCK, DEAD }
 
 const WALK_SPEED := 98.0
 const RUN_SPEED := 164.0
-const ACCEL := 1500.0
-const FRICTION := 2000.0
+const BLOCK_SPEED := 46.0
+const ACCEL := 1700.0
+const FRICTION := 2400.0
 
 const COMBO_WINDOW := 0.55
-const DODGE_TIME := 0.30
+const DODGE_TIME := 0.28
 const DODGE_SPEED := 250.0
-const DODGE_COST := 16.0
+const DODGE_COST := 14.0
 const REGEN_DELAY := 0.55
+
+const PARRY_WINDOW := 0.20
+const BLOCK_DRAIN := 5.0
+const GUARD_BREAK_TIME := 0.55
 
 const ATTACKS := {
 	"light": [
@@ -50,6 +58,7 @@ var health := 100.0
 var stamina := 100.0
 var controllable := true
 var invulnerable := 0.0
+var block_time := 0.0
 
 var _attack_kind := "light"
 var _attack_index := 0
@@ -70,6 +79,11 @@ var _scan := 0.0
 var _interact_cache: Array = []
 var _action_anim := ""
 var _action_time := 0.0
+var _attack_style: Dictionary = {}
+var _ranged_pending := false
+var _guard_break := 0.0
+var _cam_offset := Vector2.ZERO
+var _equip_signature := ""
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var hurtbox: Hurtbox = $Hurtbox
@@ -79,6 +93,9 @@ var _action_time := 0.0
 @onready var camera: ShakeCamera = $Camera
 @onready var lantern: PointLight2D = $Lantern
 
+var _weapon_sprite: Sprite2D
+var _armor_sprite: Sprite2D
+
 
 func _ready() -> void:
 	sprite.sprite_frames = SpriteLibrary.build("player")
@@ -86,13 +103,30 @@ func _ready() -> void:
 	attack_shape.shape = attack_shape.shape.duplicate()
 	health = Game.player_health
 	stamina = Game.player_stamina
+	_build_equipment_layers()
 	_play("idle")
 	emit_signal("health_changed", health, Game.player_max_health)
-	emit_signal("stamina_changed", stamina, Game.player_max_health)
+	emit_signal("stamina_changed", stamina, Game.stamina_max())
+
+
+func _build_equipment_layers() -> void:
+	_armor_sprite = Sprite2D.new()
+	_armor_sprite.name = "ArmorLayer"
+	_armor_sprite.centered = true
+	_armor_sprite.z_index = 1
+	_armor_sprite.visible = false
+	add_child(_armor_sprite)
+	_weapon_sprite = Sprite2D.new()
+	_weapon_sprite.name = "WeaponLayer"
+	_weapon_sprite.centered = true
+	_weapon_sprite.z_index = 2
+	_weapon_sprite.visible = false
+	add_child(_weapon_sprite)
 
 
 func _physics_process(delta: float) -> void:
 	_tick(delta)
+	_refresh_equipment()
 	if state == State.DEAD:
 		velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
 		move_and_slide()
@@ -109,7 +143,9 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.IDLE, State.MOVE:
 			_handle_free_move(delta)
-			_handle_actions()
+			_handle_actions(delta)
+		State.BLOCK:
+			_handle_block(delta)
 		State.ATTACK:
 			_handle_attack(delta)
 		State.DODGE:
@@ -121,6 +157,8 @@ func _physics_process(delta: float) -> void:
 	_update_animation()
 	_scan_interactables(delta)
 	_update_light()
+	_update_camera(delta)
+	_update_equipment_pose()
 
 
 func _tick(delta: float) -> void:
@@ -130,11 +168,14 @@ func _tick(delta: float) -> void:
 		_action_anim = ""
 	_combo_timer = maxf(0.0, _combo_timer - delta)
 	_regen_delay = maxf(0.0, _regen_delay - delta)
-	if _regen_delay <= 0.0 and state != State.DODGE and not Game.is_night():
+	_guard_break = maxf(0.0, _guard_break - delta)
+	if _guard_break > 0.0:
+		pass
+	elif _regen_delay <= 0.0 and state != State.DODGE and state != State.BLOCK:
 		var before := stamina
-		stamina = minf(Game.player_max_health, stamina + 26.0 * delta)
+		stamina = minf(Game.stamina_max(), stamina + 26.0 * delta)
 		if int(before) != int(stamina):
-			stamina_changed.emit(stamina, Game.player_max_health)
+			stamina_changed.emit(stamina, Game.stamina_max())
 	Game.player_health = health
 	Game.player_stamina = stamina
 
@@ -142,7 +183,7 @@ func _tick(delta: float) -> void:
 func _handle_free_move(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var running := Input.is_action_pressed("sprint") and input.length() > 0.1
-	var speed := RUN_SPEED if running else WALK_SPEED
+	var speed := (RUN_SPEED if running else WALK_SPEED) * Game.move_speed_scale()
 	var target := input.normalized() * speed
 	velocity = velocity.move_toward(target, ACCEL * delta)
 	if input.length() > 0.15:
@@ -150,24 +191,50 @@ func _handle_free_move(delta: float) -> void:
 		if state != State.MOVE:
 			state = State.MOVE
 	elif velocity.length() < 8.0:
+		velocity = Vector2.ZERO
 		state = State.IDLE
-	_footsteps(delta, velocity.length())
+	_footsteps(delta, velocity.length(), running)
+
+
+func _handle_block(delta: float) -> void:
+	# Guarding is a commitment: slow shuffle, no sprint, steady stamina drain.
+	block_time += delta
+	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	velocity = velocity.move_toward(input.normalized() * BLOCK_SPEED, ACCEL * 0.6 * delta)
+	if input.length() > 0.15:
+		facing = input.normalized()
+	stamina -= BLOCK_DRAIN * delta
+	stamina_changed.emit(maxf(0.0, stamina), Game.stamina_max())
+	if stamina <= 0.0:
+		stamina = 0.0
+		_break_guard()
+		return
+	if not Input.is_action_pressed("block"):
+		state = State.IDLE
+		block_time = 0.0
 
 
 func _move_and_step(_delta: float) -> void:
 	move_and_slide()
 
 
-func _footsteps(delta: float, speed: float) -> void:
+func _footsteps(delta: float, speed: float, running: bool = false) -> void:
 	if speed < 20.0:
 		return
 	_footstep -= delta
 	if _footstep <= 0.0:
-		_footstep = 0.34 if speed < RUN_SPEED * 0.8 else 0.24
+		_footstep = 0.34 if not running else 0.24
 		Audio.play_sfx("footstep_%d" % randi_range(0, 2), 0.12, 0.5)
+		if running:
+			CombatFX.effect(get_parent(), global_position + Vector2(0, -2), "dust")
 
 
-func _handle_actions() -> void:
+func _handle_actions(_delta: float) -> void:
+	if Input.is_action_pressed("block") and _guard_break <= 0.0 and stamina > 4.0:
+		state = State.BLOCK
+		block_time = 0.0
+		_combo_timer = 0.0
+		return
 	if Input.is_action_just_pressed("light_attack"):
 		_start_attack("light")
 	elif Input.is_action_just_pressed("heavy_attack"):
@@ -181,8 +248,11 @@ func _handle_actions() -> void:
 func _start_attack(kind: String) -> void:
 	if state == State.DODGE or state == State.HURT or state == State.DEAD:
 		return
+	var style := Game.weapon_style()
+	_attack_style = style
+	var max_combo := int(style.get("combo", 3))
 	if _combo_timer > 0.0 and kind == "light" and _attack_kind == "light":
-		_attack_index = mini(_attack_index + 1, ATTACKS["light"].size() - 1)
+		_attack_index = mini(_attack_index + 1, mini(max_combo, ATTACKS["light"].size()) - 1)
 	else:
 		_attack_index = 0
 	var list: Array = ATTACKS[kind]
@@ -190,20 +260,29 @@ func _start_attack(kind: String) -> void:
 	if kind == "heavy":
 		idx = _heavy_alt % ATTACKS["heavy"].size()
 		_heavy_alt += 1
-	_attack_data = list[idx]
-	var cost := float(_attack_data["stamina"])
+	_attack_data = list[idx].duplicate(true)
+	var speed := maxf(0.5, float(style.get("speed", 1.0)))
+	_attack_data["duration"] = float(_attack_data["duration"]) / speed
+	_attack_data["hit_start"] = float(_attack_data["hit_start"]) / speed
+	_attack_data["hit_end"] = float(_attack_data["hit_end"]) / speed
+	if String(style.get("anim", "punch")) == "shoot":
+		_attack_data["anim"] = "shoot"
+	elif String(style.get("anim", "punch")) == "chop" and kind == "heavy":
+		_attack_data["anim"] = "chop"
+	var cost := float(_attack_data["stamina"]) * (0.6 + float(style.get("stamina", 5.0)) / 12.0)
 	if stamina < cost:
 		Audio.play_sfx("ui_back", 0.06, 0.5)
 		Game.notify("Too tired to attack.")
 		return
 	stamina = maxf(0.0, stamina - cost)
-	stamina_changed.emit(stamina, Game.player_max_health)
+	stamina_changed.emit(stamina, Game.stamina_max())
 	_regen_delay = REGEN_DELAY
 	state = State.ATTACK
 	_attack_kind = kind
 	_attack_time = 0.0
 	_hit_targets.clear()
 	_hitbox_on = false
+	_ranged_pending = bool(style.get("ranged", false))
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	_attack_dir = input.normalized() if input.length() > 0.2 else facing
 	facing = _attack_dir
@@ -218,15 +297,21 @@ func _handle_attack(delta: float) -> void:
 	if _attack_time < 0.13:
 		velocity += _attack_dir * float(_attack_data["lunge"]) * delta * 8.0
 	var dur := float(_attack_data["duration"])
-	if _attack_time >= float(_attack_data["hit_start"]) and _attack_time <= float(_attack_data["hit_end"]):
-		_enable_hitbox(true)
-		_collect_hits()
-	else:
-		_enable_hitbox(false)
+	if _ranged_pending and _attack_time >= float(_attack_data["hit_start"]):
+		_ranged_pending = false
+		_fire_arrow()
+	if not Game.weapon_style().get("ranged", false):
+		if _attack_time >= float(_attack_data["hit_start"]) \
+				and _attack_time <= float(_attack_data["hit_end"]):
+			_enable_hitbox(true)
+			_collect_hits()
+		else:
+			_enable_hitbox(false)
 	if _attack_time >= dur:
 		_enable_hitbox(false)
 		state = State.IDLE
-		_combo_timer = COMBO_WINDOW if _attack_kind == "light" and _attack_index < 2 else 0.0
+		var combo_cap := mini(int(_attack_style.get("combo", 3)), 3)
+		_combo_timer = COMBO_WINDOW if _attack_kind == "light" and _attack_index < combo_cap - 1 else 0.0
 		if _combo_timer <= 0.0:
 			_attack_index = 0
 		if Input.is_action_just_pressed("light_attack"):
@@ -239,6 +324,23 @@ func _handle_attack(delta: float) -> void:
 			_start_attack(q)
 
 
+func _fire_arrow() -> void:
+	var style := Game.weapon_style()
+	var base := Game.attack_damage() + Game.weapon_bonus()
+	var dmg := base * float(style.get("damage", 1.0))
+	var crit := randf() < Game.crit_chance()
+	if crit:
+		dmg *= Game.crit_multiplier()
+	var arrow := ArrowProjectile.new()
+	arrow.position = global_position + Vector2(0, -14)
+	get_parent().add_child(arrow)
+	arrow.setup(arrow.position, _attack_dir, dmg,
+		float(style.get("knockback", 60.0)), crit, self)
+	arrow.z_index = 12
+	Audio.play_sfx("whiff", 0.12, 0.4)
+	CombatFX.effect(get_parent(), global_position - Vector2(0, 12), "dust")
+
+
 func _enable_hitbox(on: bool) -> void:
 	if on == _hitbox_on:
 		return
@@ -246,15 +348,18 @@ func _enable_hitbox(on: bool) -> void:
 	attack_shape.disabled = not on
 	attack_area.monitoring = on
 	if on:
-		var radius := float(_attack_data["radius"])
+		var style := Game.weapon_style()
+		var reach := float(_attack_data["reach"]) * (float(style.get("reach", 24.0)) / 24.0)
+		var radius := float(_attack_data["radius"]) * (float(style.get("radius", 13.0)) / 13.0)
 		var shape := attack_shape.shape as CircleShape2D
 		shape.radius = radius
-		attack_area.position = Vector2(0, -14) + _attack_dir * float(_attack_data["reach"]) * 0.6
+		attack_area.position = Vector2(0, -14) + _attack_dir * reach * 0.6
 
 
 func _collect_hits() -> void:
 	if not _hitbox_on:
 		return
+	var style := Game.weapon_style()
 	for area: Area2D in attack_area.get_overlapping_areas():
 		if area is not Hurtbox:
 			continue
@@ -266,14 +371,21 @@ func _collect_hits() -> void:
 			continue
 		_hit_targets[target] = true
 		var base := Game.attack_damage() + Game.weapon_bonus()
-		var dmg := base * float(_attack_data["damage"])
+		var dmg := base * float(_attack_data["damage"]) * float(style.get("damage", 1.0))
 		if _attack_kind == "heavy" and Game.has_skill("Power Strike"):
 			dmg += 6.0
 		if _attack_kind == "light" and Game.has_skill("Thunder Fist"):
 			dmg += 4.0
+		var crit := randf() < Game.crit_chance()
+		if crit:
+			dmg *= Game.crit_multiplier()
 		var heavy := bool(_attack_data["heavy"]) or _attack_index == 2
 		target.call("receive_hit", dmg, global_position,
-			float(_attack_data["knockback"]), heavy)
+			float(_attack_data["knockback"]) * (float(style.get("knockback", 120.0)) / 120.0),
+			heavy, self)
+		if crit:
+			CombatFX.popup(get_parent(), target.global_position - Vector2(0, 34),
+				"CRIT", UITheme.GOLD)
 		struck.emit(global_position, heavy)
 		Audio.play_sfx("hit_flesh", 0.1, 0.9)
 		CombatFX.effect(get_parent(), global_position + _attack_dir * 18.0 - Vector2(0, 14), "spark")
@@ -289,7 +401,7 @@ func _start_dodge() -> void:
 	if stamina < cost:
 		return
 	stamina -= cost
-	stamina_changed.emit(stamina, Game.player_max_health)
+	stamina_changed.emit(stamina, Game.stamina_max())
 	_regen_delay = REGEN_DELAY
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var dir := input.normalized() if input.length() > 0.15 else facing
@@ -307,6 +419,8 @@ func _handle_dodge(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 540.0 * delta)
 	if _dodge_time <= 0.0:
 		state = State.IDLE
+		CombatFX.effect(get_parent(), global_position - Vector2(0, 2), "dust")
+		camera.shake(1.2, 0.12)
 
 
 func _handle_hurt(delta: float) -> void:
@@ -316,9 +430,47 @@ func _handle_hurt(delta: float) -> void:
 		state = State.IDLE
 
 
-func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = false) -> void:
+func _break_guard() -> void:
+	state = State.HURT
+	_hurt_time = GUARD_BREAK_TIME
+	_guard_break = 0.9
+	block_time = 0.0
+	Audio.play_sfx("ui_back", 0.05, 0.7)
+	Game.notify("Guard broken!")
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 30), "GUARD BREAK",
+		UITheme.MUTED)
+
+
+func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = false,
+		attacker: Node = null) -> void:
 	if state == State.DEAD or invulnerable > 0.0:
 		return
+	if state == State.BLOCK:
+		var dir_to_attacker := (from - global_position).normalized()
+		var facing_them := facing.dot(dir_to_attacker) > 0.1
+		if facing_them:
+			if block_time <= PARRY_WINDOW:
+				_perfect_parry(attacker)
+				return
+			var cost := 8.0 + amount * 0.8
+			if stamina >= cost:
+				stamina -= cost
+				stamina_changed.emit(stamina, Game.stamina_max())
+				_regen_delay = REGEN_DELAY
+				health = maxf(0.0, health - amount * 0.25)
+				Game.player_health = health
+				health_changed.emit(health, Game.player_max_health)
+				velocity = dir_to_attacker * knockback * 0.35
+				invulnerable = 0.2
+				blocked.emit()
+				Audio.play_sfx("hit_flesh", 0.12, 0.6)
+				camera.shake(2.2, 0.18)
+				CombatFX.effect(get_parent(), global_position - Vector2(0, 14), "spark")
+				CombatFX.popup(get_parent(), global_position - Vector2(0, 30),
+					"BLOCK", UITheme.MUTED)
+				return
+			_break_guard()
+			return
 	amount = maxf(1.0, amount - Game.defense())
 	health = maxf(0.0, health - amount)
 	Game.player_health = health
@@ -337,6 +489,22 @@ func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = f
 		"-%d" % int(amount), UITheme.RED)
 	if health <= 0.0:
 		_die()
+
+
+func _perfect_parry(attacker: Node) -> void:
+	invulnerable = 0.3
+	stamina = maxf(0.0, stamina - 6.0)
+	stamina_changed.emit(stamina, Game.stamina_max())
+	_guard_break = 0.0
+	parried.emit()
+	Audio.play_sfx("ui_confirm", 0.05, 1.0)
+	camera.shake(3.0, 0.2)
+	CombatFX.hitstop(0.09, 0.05)
+	CombatFX.effect(get_parent(), global_position + facing * 18.0 - Vector2(0, 14), "spark")
+	CombatFX.popup(get_parent(), global_position - Vector2(0, 34), "PARRY", UITheme.GOLD)
+	if attacker != null and is_instance_valid(attacker) \
+			and attacker.has_method("stagger"):
+		attacker.call("stagger", 0.85)
 
 
 func _die() -> void:
@@ -428,6 +596,8 @@ func _update_animation() -> void:
 			anim = "dodge"
 		State.HURT:
 			anim = "hurt"
+		State.BLOCK:
+			anim = "block"
 		State.DEAD:
 			anim = "death"
 		_:
@@ -435,6 +605,11 @@ func _update_animation() -> void:
 	if _action_time > 0.0 and state in [State.IDLE, State.MOVE] and _action_anim != "":
 		anim = _action_anim
 	_play(anim)
+	# Movement clips follow the actual speed so footfalls line up with motion.
+	if anim == "walk" or anim == "run":
+		sprite.speed_scale = clampf(velocity.length() / WALK_SPEED, 0.55, 1.9)
+	else:
+		sprite.speed_scale = 1.0
 
 
 func _play(anim: String) -> void:
@@ -452,6 +627,60 @@ func _update_light() -> void:
 	if Game.is_night():
 		target = 1.1
 	lantern.energy = lerpf(lantern.energy, target, 0.05)
+
+
+func _update_camera(delta: float) -> void:
+	if camera == null:
+		return
+	var target := velocity * 0.085
+	target = target.limit_length(26.0)
+	_cam_offset = _cam_offset.lerp(target, clampf(delta * 6.0, 0.0, 1.0))
+	camera.offset = _cam_offset
+
+
+func _refresh_equipment() -> void:
+	var weapon := String(Game.equipment.get("weapon", ""))
+	var armor := String(Game.equipment.get("armor", ""))
+	var sig := weapon + "|" + armor
+	if sig == _equip_signature:
+		return
+	_equip_signature = sig
+	if _weapon_sprite != null:
+		var wpath := "res://assets/art/weapons/%s.png" % (weapon if weapon != "" else "fist")
+		if weapon != "" and ResourceLoader.exists(wpath):
+			_weapon_sprite.texture = load(wpath)
+			_weapon_sprite.visible = true
+		else:
+			_weapon_sprite.visible = false
+	if _armor_sprite != null:
+		var apath := "res://assets/art/armor/%s.png" % armor
+		if armor != "" and ResourceLoader.exists(apath):
+			_armor_sprite.texture = load(apath)
+			_armor_sprite.visible = true
+			_armor_sprite.offset = SpriteLibrary.sprite_offset("player")
+		else:
+			_armor_sprite.visible = false
+
+
+func _update_equipment_pose() -> void:
+	if _weapon_sprite == null or not _weapon_sprite.visible:
+		return
+	var dir_name := SpriteLibrary.dir_name(facing)
+	var side := 1.0 if facing.x >= 0.0 else -1.0
+	var base := Vector2(side * 7.0, -13.0)
+	var angle := facing.angle()
+	if state == State.ATTACK:
+		var t := clampf(_attack_time / maxf(0.01, float(_attack_data.get("duration", 0.3))), 0.0, 1.0)
+		angle += lerpf(-0.9, 0.9, t) * side
+		base += facing * lerpf(4.0, 16.0, t)
+	elif state == State.BLOCK:
+		angle = facing.angle() + PI * 0.5 * side
+		base = Vector2(side * 5.0, -16.0)
+	elif dir_name == "n":
+		base.y -= 3.0
+	_weapon_sprite.position = base
+	_weapon_sprite.rotation = angle
+	_weapon_sprite.flip_v = side < 0.0
 
 
 func facing_name() -> String:

@@ -448,6 +448,38 @@ def item_icon(name):
         d.line([(5, 13), (13, 4)], fill=(248, 252, 255, 255), width=1)
         d.line([(3, 11), (8, 15)], fill=(196, 158, 78, 255), width=2)
         d.line([(2, 15), (5, 16)], fill=P["wood_d"], width=2)
+    elif name == "dagger":
+        d.line([(4, 14), (12, 4)], fill=(214, 222, 232, 255), width=2)
+        d.line([(5, 13), (12, 5)], fill=(250, 254, 255, 255), width=1)
+        d.line([(3, 11), (7, 15)], fill=(206, 168, 84, 255), width=2)
+        d.line([(2, 15), (5, 16)], fill=(86, 58, 38, 255), width=2)
+    elif name == "war_axe":
+        d.line([(4, 16), (12, 4)], fill=(102, 68, 42, 255), width=3)
+        d.polygon([(2, 3), (9, 1), (12, 4), (7, 8), (2, 7)], fill=(176, 188, 202, 255))
+        d.polygon([(13, 4), (17, 6), (15, 11), (11, 9)], fill=(196, 208, 220, 255))
+        d.line([(4, 3), (8, 3)], fill=(240, 248, 255, 255))
+        d.line([(13, 6), (15, 8)], fill=(238, 246, 252, 255))
+    elif name == "spear":
+        d.line([(2, 16), (13, 4)], fill=(132, 94, 58, 255), width=2)
+        d.line([(3, 15), (12, 5)], fill=(158, 116, 74, 255), width=1)
+        d.polygon([(12, 5), (17, 1), (16, 6), (13, 8)], fill=(206, 216, 228, 255))
+        d.line([(13, 5), (16, 2)], fill=(244, 250, 255, 255))
+        d.line([(10, 8), (14, 10)], fill=(196, 158, 78, 255))
+    elif name == "bow":
+        d.arc([1, 2, 17, 16], 250, 110, fill=(122, 88, 52, 255), width=2)
+        d.arc([2, 3, 15, 15], 250, 110, fill=(158, 118, 72, 255), width=1)
+        d.line([(3, 4), (3, 14)], fill=(226, 220, 198, 255))
+        d.line([(9, 9), (17, 9)], fill=(206, 216, 228, 255))
+        d.polygon([(16, 8), (18, 9), (16, 10)], fill=(198, 208, 220, 255))
+    elif name == "iron_vest":
+        d.polygon([(4, 3), (7, 2), (9, 2), (12, 3), (14, 9), (12, 16), (4, 16), (2, 9)],
+                  fill=(150, 162, 176, 255))
+        d.polygon([(4, 3), (7, 2), (9, 2), (12, 3), (11, 7), (5, 7)],
+                  fill=(182, 194, 208, 255))
+        d.line([(5, 8), (11, 8)], fill=(120, 132, 146, 255))
+        d.line([(8, 2), (8, 15)], fill=(128, 140, 154, 255))
+        d.line([(4, 5), (6, 5)], fill=(230, 238, 246, 255))
+        d.line([(10, 5), (12, 5)], fill=(230, 238, 246, 255))
     elif name == "potion":
         d.rectangle([7, 1, 11, 5], fill=(188, 186, 170, 255))
         d.ellipse([3, 5, 15, 17], fill=(64, 46, 46, 255))
@@ -498,6 +530,36 @@ def item_icon(name):
     return add_outline(img, OUT, 1)
 
 
+def armor_overlay(name):
+    """Shoulder-and-collar layer drawn over the player sprite."""
+    img = new(24, 14)
+    d = ImageDraw.Draw(img)
+    if name == "iron_vest":
+        for x0, x1 in ((2, 9), (13, 21)):
+            d.polygon([(x0, 2), (x1, 3), (x1 - 1, 8), (x0 + 1, 9)], fill=(150, 162, 176, 255))
+            d.line([(x0 + 1, 3), (x1 - 1, 4)], fill=(224, 234, 244, 255))
+            d.line([(x0 + 1, 8), (x1 - 1, 9)], fill=(104, 116, 130, 255))
+        d.rectangle([9, 3, 13, 8], fill=(176, 188, 202, 255))
+        d.point((10, 5), fill=(238, 246, 252, 255))
+    else:
+        d.polygon([(3, 3), (10, 2), (10, 7), (3, 8)], fill=(132, 90, 58, 255))
+        d.polygon([(13, 3), (20, 2), (20, 8), (13, 7)], fill=(148, 102, 66, 255))
+        d.line([(4, 3), (9, 3)], fill=(196, 152, 104, 255))
+        d.line([(14, 3), (19, 3)], fill=(196, 152, 104, 255))
+        d.rectangle([10, 3, 13, 8], fill=(110, 74, 48, 255))
+    return add_outline(img, OUT, 1)
+
+
+def arrow_fx():
+    img = new(16, 16)
+    d = ImageDraw.Draw(img)
+    d.line([(2, 13), (12, 3)], fill=(158, 118, 72, 255), width=2)
+    d.polygon([(12, 3), (15, 2), (14, 6), (11, 6)], fill=(212, 222, 234, 255))
+    d.line([(2, 13), (4, 15)], fill=(200, 208, 218, 255))
+    d.line([(2, 13), (1, 11)], fill=(206, 214, 224, 255))
+    return add_outline(img, OUT, 1)
+
+
 def main():
     save(soil(False), "tiles/soil.png")
     save(soil(True), "tiles/soil_wet.png")
@@ -515,9 +577,16 @@ def main():
     save(banner(), "props/banner.png")
     for n in ("wood", "stone", "fiber", "coin", "seed_rice", "seed_carrot", "seed_cabbage",
               "crop_rice", "crop_carrot", "crop_cabbage", "axe", "iron_axe", "sword", "potion", "hoe",
-              "leather_vest", "goblin_fang", "slime_gel", "ogre_horn", "gorehorn_trophy",
-              "ore", "water"):
+              "leather_vest", "iron_vest", "goblin_fang", "slime_gel", "ogre_horn",
+              "gorehorn_trophy", "ore", "water", "dagger", "war_axe", "spear", "bow"):
         save(item_icon(n), f"ui/items/{n}.png")
+
+    # Held-weapon overlays reuse the icon art; armour gets a worn shoulder layer.
+    for n in ("sword", "dagger", "war_axe", "spear", "bow"):
+        save(item_icon(n), f"weapons/{n}.png")
+    for n in ("leather_vest", "iron_vest"):
+        save(armor_overlay(n), f"armor/{n}.png")
+    save(arrow_fx(), "fx/arrow.png")
 
     # extend prop metadata
     man_path = os.path.join(ART, "props.json")

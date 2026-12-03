@@ -41,7 +41,7 @@ func bind_player(player: Player) -> void:
 	player.stamina_changed.connect(_on_stamina)
 	player.prompt_changed.connect(set_prompt)
 	_on_health(player.health, Game.player_max_health)
-	_on_stamina(player.stamina, Game.player_max_health)
+	_on_stamina(player.stamina, Game.stamina_max())
 
 
 func _build() -> void:
@@ -193,7 +193,9 @@ func _process(delta: float) -> void:
 	_clock_label.text = "Day %d  %s" % [Game.day, Game.clock_text()]
 	_weather_label.text = Game.weather.capitalize()
 	if _player != null and is_instance_valid(_player):
-		_st_fill.size.x = 126.0 * clampf(_player.stamina / maxf(1.0, Game.player_max_health), 0.0, 1.0)
+		_st_fill.size.x = 126.0 * clampf(_player.stamina / maxf(1.0, Game.stamina_max()), 0.0, 1.0)
+		var hp_ratio := clampf(_player.health / maxf(1.0, Game.player_max_health), 0.0, 1.0)
+		_hp_fill.size.x = 102.0 * hp_ratio
 	if _toast_box.get_child_count() > 0:
 		for child in _toast_box.get_children():
 			if child is Label:
@@ -254,6 +256,14 @@ func flash_damage() -> void:
 	_flash.color.a = 0.3
 	var tw := create_tween()
 	tw.tween_property(_flash, "color:a", 0.0, 0.4)
+
+
+func set_boss_phase(phase: int) -> void:
+	if phase <= 1:
+		_boss_name.text = String(_boss_name.text).split("  [")[0]
+	else:
+		var base := String(_boss_name.text).split("  [")[0]
+		_boss_name.text = "%s  [PHASE %d]" % [base, phase]
 
 
 func show_boss(title: String, max_hp: float) -> void:

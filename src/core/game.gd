@@ -10,11 +10,20 @@ signal day_changed(day: int)
 signal notified(text: String)
 signal objective_changed(text: String)
 signal settings_changed
+signal attributes_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
 const DEFAULT_MUSIC_VOLUME := 0.35
 const DEFAULT_SFX_VOLUME := 0.5
 const XP_STEP := 45
+
+## Five attributes, one skill point per level. They are deliberately modest
+## multipliers so a level 1 Ashraful is still fragile.
+const ATTRIBUTES := ["strength", "agility", "vitality", "endurance", "intelligence"]
+const ATTRIBUTE_NAMES := {
+	"strength": "Strength", "agility": "Agility", "vitality": "Vitality",
+	"endurance": "Endurance", "intelligence": "Intelligence",
+}
 
 const RANKS := [
 	{"name": "F", "xp": 0},
@@ -51,6 +60,8 @@ var level: int = 1
 var xp: int = 0
 var attack_bonus: float = 0.0
 var skills: Array[String] = []
+var attributes := {"strength": 3, "agility": 3, "vitality": 3, "endurance": 3, "intelligence": 3}
+var skill_points: int = 0
 
 # --- world progression
 var day: int = 1
@@ -111,6 +122,7 @@ func _install_input() -> void:
 		"light_attack": [KEY_J],
 		"heavy_attack": [KEY_K],
 		"dodge": [KEY_SPACE],
+		"block": [KEY_L],
 		"interact": [KEY_E],
 		"pause": [KEY_ESCAPE],
 		"inventory": [KEY_I, KEY_TAB],
@@ -141,6 +153,8 @@ func start_new_run() -> void:
 	xp = 0
 	attack_bonus = 0.0
 	skills = []
+	attributes = {"strength": 3, "agility": 3, "vitality": 3, "endurance": 3, "intelligence": 3}
+	skill_points = 0
 	day = 1
 	time_of_day = 7.0 * 60.0
 	weather = "clear"
@@ -216,23 +230,77 @@ func xp_needed() -> int:
 
 
 func add_xp(amount: int) -> void:
-	xp += amount
+	# Intelligence is a small, readable experience multiplier rather than a
+	# hidden stat: +4% per point above the starting three.
+	var gained := int(round(amount * (1.0 + maxi(0, intelligence() - 3) * 0.04)))
+	xp += maxi(1, gained)
 	while xp >= xp_needed():
 		xp -= xp_needed()
 		level += 1
-		player_max_health += 8.0
+		skill_points += 1
+		player_max_health += 6.0
 		player_health = player_max_health
-		attack_bonus += 1.5
+		attack_bonus += 1.0
 		if SKILLS.has(level):
 			skills.append(SKILLS[level])
 			notify("New skill: %s" % SKILLS[level])
 		level_gained.emit(level)
-		notify("Level %d reached!" % level)
+		notify("Level %d reached! Skill point available." % level)
+	attributes_changed.emit()
 	xp_changed.emit()
 
 
+# ---------------------------------------------------------------- attributes
+func attribute(name: String) -> int:
+	return int(attributes.get(name, 3))
+
+
+func intelligence() -> int:
+	return attribute("intelligence")
+
+
+func stamina_max() -> float:
+	return 80.0 + attribute("endurance") * 8.0
+
+
+func move_speed_scale() -> float:
+	return 1.0 + maxi(0, attribute("agility") - 3) * 0.022
+
+
+func crit_chance() -> float:
+	var base := 0.03 + maxi(0, attribute("agility") - 3) * 0.012
+	return clampf(base + weapon_style().get("crit", 0.0), 0.0, 0.6)
+
+
+func crit_multiplier() -> float:
+	return 1.55 + maxi(0, attribute("strength") - 3) * 0.04
+
+
+func spend_skill_point(name: String) -> bool:
+	if skill_points <= 0 or not ATTRIBUTES.has(name):
+		return false
+	skill_points -= 1
+	attributes[name] = attribute(name) + 1
+	if name == "vitality":
+		player_max_health += 5.0
+		player_health = minf(player_max_health, player_health + 5.0)
+	if name == "endurance":
+		player_stamina = stamina_max()
+	attributes_changed.emit()
+	xp_changed.emit()
+	notify("%s increased to %d." % [ATTRIBUTE_NAMES.get(name, name), attribute(name)])
+	return true
+
+
 func attack_damage() -> float:
-	return 9.0 + attack_bonus + level * 0.8
+	return 7.0 + attribute("strength") * 0.9 + attack_bonus + level * 0.7
+
+
+func weapon_style() -> Dictionary:
+	var id := String(equipment.get("weapon", ""))
+	if id == "" or item_count(id) <= 0:
+		return ItemDB.style_for("fist")
+	return ItemDB.style_for(String(ItemDB.get_item(id).get("style", "sword")))
 
 
 func has_skill(skill_name: String) -> bool:
@@ -525,6 +593,8 @@ func get_save_data() -> Dictionary:
 		"commissions": commissions.duplicate(true),
 		"active_commission_id": active_commission_id,
 		"contract": contract.duplicate(true),
+		"attributes": attributes.duplicate(),
+		"skill_points": skill_points,
 	}
 
 
@@ -560,6 +630,11 @@ func apply_save_data(d: Dictionary) -> void:
 	commissions = cs.duplicate(true)
 	active_commission_id = String(d.get("active_commission_id", ""))
 	contract = d.get("contract", {}).duplicate(true)
+	var saved_attrs: Dictionary = d.get("attributes", {})
+	for key: String in ATTRIBUTES:
+		attributes[key] = clampi(int(saved_attrs.get(key, 3)), 1, 99)
+	skill_points = clampi(int(d.get("skill_points", 0)), 0, 999)
+	attributes_changed.emit()
 	inventory_changed.emit()
 	coins_changed.emit()
 	xp_changed.emit()

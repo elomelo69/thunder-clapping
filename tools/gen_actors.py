@@ -140,7 +140,8 @@ PLAYER_ANIMS = [("idle", 4, 6, True), ("walk", 8, 10, True), ("run", 8, 14, True
                 ("kick", 5, 14, False), ("dodge", 4, 14, False),
                 ("hurt", 2, 10, False), ("death", 6, 8, False),
                 ("hoe", 4, 10, False), ("chop", 5, 12, False),
-                ("interact", 3, 8, False)]
+                ("interact", 3, 8, False), ("block", 2, 4, True),
+                ("shoot", 4, 12, False)]
 ENEMY_ANIMS = [("idle", 4, 6, True), ("walk", 6, 9, True), ("attack", 4, 12, False),
                ("hurt", 2, 10, False), ("death", 6, 8, False)]
 BRUTE_ANIMS = [("idle", 4, 5, True), ("walk", 6, 8, True), ("attack", 5, 9, False),
@@ -238,6 +239,26 @@ class Actor:
             p["near_arm"] = dict(mode="guard", ext=0.0)
             p["far_arm"] = dict(mode="guard", ext=0.0)
             p["bob"] = -1.0 * ext
+        elif anim == "block":
+            p["crouch"] = 1.6
+            p["bob"] = -0.6
+            p["lean"] = -2.4
+            p["near_arm"] = dict(mode="block", ext=0.0)
+            p["far_arm"] = dict(mode="block", ext=0.0)
+            p["near_leg"] = dict(ext=1.8, lift=0.0, spread=-1.8)
+            p["far_leg"] = dict(ext=-1.8, lift=0.0, spread=1.8)
+            p["head_tilt"] = -0.6
+        elif anim == "shoot":
+            curve = [(-0.35, 0.35), (0.15, 0.2), (0.95, 0.05), (0.55, 0.1)]
+            ext, wind = curve[min(f, len(curve) - 1)]
+            p["attack"] = max(0.0, ext)
+            p["windup"] = max(0.0, -ext)
+            p["lean"] = 1.2 + 1.4 * max(0.0, ext)
+            p["near_arm"] = dict(mode="punch", ext=max(0.0, ext), back=max(0.0, -ext))
+            p["far_arm"] = dict(mode="punch", ext=0.72, back=0.0)
+            p["near_leg"] = dict(ext=2.4, lift=0.0, spread=-1.6)
+            p["far_leg"] = dict(ext=-2.4, lift=0.0, spread=1.6)
+            p["bob"] = -0.8
         elif anim == "dodge":
             p["crouch"] = 3.0
             p["bob"] = -2.0
@@ -452,6 +473,9 @@ class Actor:
             elif mode == "guard":
                 hand = (sh[0] + fx * 3.0 + sx * (1.0 if near else -1.0), sh[1] + 5.0)
                 elbow = (sh[0] + fx * 2.4 + sx * 1.4, sh[1] + 6.0)
+            elif mode == "block":
+                hand = (sh[0] + fx * 4.6 + sx * 0.6, sh[1] + 2.4)
+                elbow = (sh[0] + fx * 2.2 + sx * 2.4, sh[1] + 5.4)
             elif mode == "hurt":
                 hand = (sh[0] + fx * 1.5 + sx * (3.0 if near else -3.0),
                         sh[1] + 2.0)
