@@ -46,12 +46,18 @@ func save_game(player_position: Vector2 = Vector2.INF, path: String = SAVE_PATH)
 		return false
 
 	# Keep the previous save as a fallback, then move the new file into place.
+	# Only a readable, valid primary is rotated; otherwise an already-corrupt
+	# file would overwrite the one good backup generation.
 	var backup := _backup_path(path)
-	_remove_file(backup)
 	if FileAccess.file_exists(path):
-		var backup_error := DirAccess.rename_absolute(_absolute(path), _absolute(backup))
-		if backup_error != OK:
-			push_warning("Could not rotate save backup (error %d)" % backup_error)
+		var current := _read_save(path)
+		if current.is_empty() or not _valid_payload(current):
+			push_warning("Not rotating an invalid save into the backup slot.")
+		else:
+			_remove_file(backup)
+			var backup_error := DirAccess.rename_absolute(_absolute(path), _absolute(backup))
+			if backup_error != OK:
+				push_warning("Could not rotate save backup (error %d)" % backup_error)
 	var rename_error := DirAccess.rename_absolute(_absolute(temp), _absolute(path))
 	if rename_error != OK:
 		push_warning("Could not replace save file (error %d)" % rename_error)
@@ -63,19 +69,23 @@ func save_game(player_position: Vector2 = Vector2.INF, path: String = SAVE_PATH)
 
 
 func load_game(path: String = SAVE_PATH) -> bool:
-	var data := _read_save(path)
-	var used := path
-	if data.is_empty():
-		data = _read_save(_backup_path(path))
-		used = _backup_path(path)
-	if data.is_empty():
-		return false
-	if not _valid_payload(data):
-		push_warning("Save data failed validation: " + used)
-		return false
-	Game.apply_save_data(data)
-	loaded_position = _read_position(data, Game.checkpoint)
-	return true
+	# The primary file can be readable JSON but invalid (an interrupted or
+	# hand-edited write). Fall through to the same-generation backup instead of
+	# refusing to load at all.
+	for candidate: String in [path, _backup_path(path)]:
+		if not FileAccess.file_exists(candidate):
+			continue
+		var data := _read_save(candidate)
+		if data.is_empty():
+			push_warning("Save file is unreadable, trying the backup: " + candidate)
+			continue
+		if not _valid_payload(data):
+			push_warning("Save data failed validation: " + candidate)
+			continue
+		Game.apply_save_data(data)
+		loaded_position = _read_position(data, Game.checkpoint)
+		return true
+	return false
 
 
 func delete_save(path: String = SAVE_PATH) -> void:
@@ -103,11 +113,13 @@ func _read_save(path: String) -> Dictionary:
 
 
 func _valid_payload(d: Dictionary) -> bool:
-	if not _is_number(d.get("coins", 0)):
+	if not _is_number(d.get("coins", 0)) or int(d.get("coins", 0)) < 0:
 		return false
 	for key: String in ["player_health", "player_max_health", "player_stamina", "time_of_day"]:
-		if not _is_number(d.get(key, 0.0)):
+		if not _is_finite_number(d.get(key, 0.0)):
 			return false
+	if float(d.get("player_max_health", 0.0)) <= 0.0:
+		return false
 	for key: String in ["inventory", "flags", "farm", "killed", "equipment", "contract"]:
 		if typeof(d.get(key)) != TYPE_DICTIONARY:
 			return false
@@ -118,7 +130,37 @@ func _valid_payload(d: Dictionary) -> bool:
 		return false
 	if d.has("position") and not _valid_vector(d.get("position")):
 		return false
+	# Items are the player's currency-adjacent state: reject negative or
+	# non-numeric stacks rather than letting them poison the shop and crafting.
+	var inventory: Dictionary = d.get("inventory", {})
+	for id: Variant in inventory:
+		if typeof(id) != TYPE_STRING and typeof(id) != TYPE_STRING_NAME:
+			return false
+		if not _is_number(inventory[id]) or int(inventory[id]) < 0:
+			return false
+	var equipment: Dictionary = d.get("equipment", {})
+	for slot: Variant in equipment:
+		if typeof(equipment[slot]) != TYPE_STRING:
+			return false
+	# Phase 4 fields are optional so older saves still load with defaults,
+	# but when present they must be sane.
+	if d.has("skill_points"):
+		if not _is_number(d["skill_points"]) or int(d["skill_points"]) < 0:
+			return false
+	if d.has("attributes"):
+		if typeof(d["attributes"]) != TYPE_DICTIONARY:
+			return false
+		var attrs: Dictionary = d["attributes"]
+		for key: String in Game.ATTRIBUTES:
+			if not _is_number(attrs.get(key, 3)) or int(attrs.get(key, 3)) < 1:
+				return false
 	return true
+
+
+func _is_finite_number(value: Variant) -> bool:
+	if not _is_number(value):
+		return false
+	return is_finite(float(value))
 
 
 func _valid_vector(value: Variant) -> bool:
