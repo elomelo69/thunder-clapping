@@ -349,6 +349,10 @@ func register_kill(kind: String) -> void:
 
 
 func _refresh_commissions() -> void:
+	# An accepted commission must survive the daily board refresh. Wiping the
+	# list at midnight used to orphan the active id, which left the contract
+	# unresolvable and blocked every later commission.
+	var carried := active_commission()
 	commissions = []
 	var offers := [
 		{"type": "hunt", "kind": "goblin", "target": 3, "coins": 70, "gxp": 60,
@@ -367,6 +371,8 @@ func _refresh_commissions() -> void:
 		c["id"] = "d%d_%d" % [day, i]
 		c["killed"] = 0
 		commissions.append(c)
+	if not carried.is_empty() and not carried.get("id", "") == "":
+		commissions.append(carried)
 
 
 func accept_commission(id: String) -> bool:

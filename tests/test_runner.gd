@@ -328,6 +328,38 @@ func _test_patch() -> void:
 	SaveManager.delete_save(sp2)
 	check(not SaveManager.has_save(sp), "patch save cleanup removes main and backup")
 
+	# An accepted commission must survive the midnight board refresh. Losing it
+	# used to orphan active_commission_id and block all later progression.
+	Game.start_new_run()
+	Game.flags["raid_done"] = true
+	Game.flags["guild_joined"] = true
+	Game._refresh_commissions()
+	var carried: Dictionary = Game.commissions[0]
+	var carried_id := String(carried["id"])
+	check(Game.accept_commission(carried_id), "commission accepted before midnight")
+	for i in int(carried["target"]):
+		Game.register_kill(String(carried["kind"]))
+	var carried_kills := int(Game.active_commission().get("killed", 0))
+	var day_before := Game.day
+	Game._advance_day()
+	check(Game.day == day_before + 1, "midnight advances the calendar")
+	check(not Game.active_commission().is_empty(),
+		"active commission survives the daily refresh")
+	check(Game.active_commission_id == carried_id,
+		"the accepted commission keeps its id across midnight")
+	check(int(Game.active_commission().get("killed", 0)) == carried_kills,
+		"hunt progress is preserved across midnight")
+	check(Game.commission_ready(Game.active_commission()),
+		"the carried commission is still completable")
+	check(Game.commissions.size() == 6,
+		"the new day posts a fresh board alongside the carried contract")
+	var carried_coins := Game.coins
+	check(not Game.turn_in_commission().is_empty(),
+		"the carried commission can still be turned in")
+	check(Game.coins > carried_coins, "the carried commission pays out")
+	check(Game.active_commission_id == "", "turning it in clears the active id")
+	check(Game.commissions.size() == 5, "the board returns to five offers")
+
 
 func _test_expansion() -> void:
 	Game.start_new_run()
@@ -374,8 +406,16 @@ func _test_expansion() -> void:
 		"receptionist sprite sheet loads")
 	check(ResourceLoader.exists("res://src/ui/prologue.tscn"), "prologue scene exists")
 	check(Enemy.TYPES["goblin"]["loot"].has("goblin_fang"), "goblins have loot configured")
-	for prop: String in ["guild_hall", "market_stall", "workbench", "notice_board"]:
+	for prop: String in ["guild_hall", "market_stall", "workbench", "notice_board",
+			"bench", "flowerbox", "wood_stack", "gate", "lantern", "hut_0"]:
 		check(not PropArt.info(prop).is_empty(), "%s prop metadata present" % prop)
+	check(int(PropArt.info("lantern").get("frames", 0)) == 3,
+		"lantern is an animated prop")
+	check(ResourceLoader.exists("res://assets/art/fx/splash.png"),
+		"rain splash effect exists")
+	for crop in ["rice", "carrot", "cabbage"]:
+		check(ResourceLoader.exists("res://assets/art/crops/%s_0.png" % crop),
+			"%s growth stage art exists" % crop)
 
 
 func _test_save() -> void:
@@ -468,6 +508,26 @@ func _test_world() -> void:
 	check(world.guild.visible, "registration opens the guild board")
 	if world.guild.visible:
 		world.guild.close()
+
+	# Movement locks: an open panel or an active dialogue must keep the player
+	# still, and only closing everything hands control back. Before this, the
+	# dialogue handlers unlocked movement underneath an open guild board.
+	world.player.controllable = false
+	world.guild.open()
+	await get_tree().process_frame
+	world._release_movement()
+	check(not world.player.controllable, "movement stays locked while a panel is open")
+	world.guild.close()
+	await get_tree().process_frame
+	world._release_movement()
+	check(world.player.controllable, "closing the panel restores movement")
+	world.player.controllable = false
+	world.dialogue._active = true
+	world._release_movement()
+	check(not world.player.controllable, "movement stays locked during dialogue")
+	world.dialogue._active = false
+	world._release_movement()
+	check(world.player.controllable, "movement returns once dialogue ends")
 
 	world._spawn_raid_wave()
 	check(world._raid_enemies.size() == 5, "raid wave spawns five raiders")
