@@ -24,7 +24,15 @@ static func build() -> Dictionary:
 		var rows: int = int(texture.get_height() / TILE)
 		for y in rows:
 			for x in cols:
+				if key == "water" and cols >= 2 and y == 0 and x > 0:
+					continue
 				source.create_tile(Vector2i(x, y))
+		if key == "water" and cols >= 2:
+			var coords := Vector2i(0, 0)
+			source.set_tile_animation_frames_count(coords, cols)
+			for frame in cols:
+				source.set_tile_animation_frame_duration(coords, frame, 0.32)
+			source.set_tile_animation_speed(coords, 1.0)
 		tileset.add_source(source, sid)
 		sources[key] = sid
 		variants[key] = int(info.get("variants", cols))

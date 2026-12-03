@@ -99,7 +99,8 @@ func interact(player: Node) -> void:
 		Audio.play_sfx("ui_back", 0.05, 0.6)
 		return
 	if player is Player:
-		(player as Player).swing_at(global_position + Vector2(0, -10))
+		(player as Player).swing_at(global_position + Vector2(0, -10),
+			"chop" if kind == Kind.TREE else "hoe")
 	var power := 1
 	if Game.item_count("iron_axe") > 0:
 		power = 2

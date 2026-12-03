@@ -48,6 +48,28 @@ func _refresh() -> void:
 		sep.custom_minimum_size = Vector2(0, 1)
 		box.add_child(sep)
 
+	_add_row(box, "Farm upgrades", UITheme.GOLD)
+	var up := HBoxContainer.new()
+	up.add_theme_constant_override("separation", 8)
+	box.add_child(up)
+	var up_info := VBoxContainer.new()
+	up_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	up.add_child(up_info)
+	var owned: bool = Game.has_irrigation()
+	up_info.add_child(UITheme.label("Irrigation channel", 8, UITheme.GOLD))
+	up_info.add_child(UITheme.label(
+		"Crops water themselves and grow twice as fast." if not owned
+		else "Installed. The field waters itself.", 8, UITheme.MUTED))
+	var buy := UITheme.button("Installed" if owned else "300 c", 82)
+	buy.disabled = owned or Game.coins < 300
+	buy.pressed.connect(func() -> void:
+		if Game.buy_irrigation():
+			Audio.play_sfx("ui_confirm", 0.05, 0.9)
+			_refresh()
+		else:
+			Audio.play_sfx("ui_back", 0.05, 0.6))
+	up.add_child(buy)
+
 
 func _craft(recipe: Dictionary) -> void:
 	var cost: Dictionary = recipe["cost"]

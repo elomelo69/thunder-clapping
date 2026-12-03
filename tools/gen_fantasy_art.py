@@ -343,6 +343,34 @@ def item_icon(name):
         d.polygon([(5, 13), (4, 8), (9, 6), (12, 9), (12, 13)], fill=(122, 126, 136, 255))
         for p in ((7, 9), (10, 8), (9, 12)):
             d.point(p, fill=(220, 196, 128, 255))
+    elif name == "leather_vest":
+        d.polygon([(4, 4), (7, 3), (9, 3), (12, 4), (13, 9), (12, 16), (4, 16), (3, 9)],
+                  fill=(126, 84, 54, 255))
+        d.polygon([(4, 4), (7, 3), (9, 3), (12, 4), (11, 8), (5, 8)],
+                  fill=(158, 112, 72, 255))
+        d.line([(5, 9), (11, 9)], fill=(92, 58, 38, 255))
+        d.line([(8, 3), (8, 15)], fill=(104, 68, 44, 255))
+        d.point((6, 6), fill=(206, 168, 116, 255))
+        d.point((10, 6), fill=(206, 168, 116, 255))
+    elif name == "goblin_fang":
+        d.polygon([(7, 2), (10, 3), (9, 10), (7, 12), (6, 8)], fill=(226, 216, 190, 255))
+        d.line([(8, 4), (8, 10)], fill=(180, 168, 142, 255))
+        d.polygon([(4, 9), (7, 16), (9, 12)], fill=(94, 138, 82, 255))
+    elif name == "slime_gel":
+        d.ellipse([4, 6, 14, 16], fill=(70, 150, 120, 255))
+        d.ellipse([5, 7, 13, 14], fill=(110, 196, 158, 255))
+        d.arc([6, 8, 12, 13], 200, 320, fill=(176, 232, 204, 255), width=1)
+        d.point((8, 9), fill=(236, 252, 246, 255))
+    elif name == "ogre_horn":
+        d.polygon([(5, 15), (4, 8), (7, 3), (10, 2), (13, 5), (12, 9), (9, 12)],
+                  fill=(204, 186, 150, 255))
+        d.line([(7, 4), (11, 6)], fill=(160, 142, 110, 255))
+        d.line([(5, 13), (9, 11)], fill=(158, 136, 104, 255))
+    elif name == "gorehorn_trophy":
+        d.polygon([(3, 16), (5, 8), (8, 4), (11, 2), (15, 4), (14, 9), (11, 13), (8, 16)],
+                  fill=(214, 188, 130, 255))
+        d.polygon([(5, 7), (9, 3), (12, 3), (10, 8), (7, 11)], fill=(236, 214, 162, 255))
+        d.line([(6, 15), (12, 15)], fill=(122, 70, 56, 255))
     elif name == "water":
         d.rectangle([4, 6, 14, 16], fill=(110, 118, 126, 255))
         d.rectangle([5, 7, 13, 15], fill=(150, 158, 166, 255))
@@ -368,6 +396,7 @@ def main():
     save(banner(), "props/banner.png")
     for n in ("wood", "stone", "fiber", "coin", "seed_rice", "seed_carrot", "seed_cabbage",
               "crop_rice", "crop_carrot", "crop_cabbage", "axe", "iron_axe", "sword", "potion", "hoe",
+              "leather_vest", "goblin_fang", "slime_gel", "ogre_horn", "gorehorn_trophy",
               "ore", "water"):
         save(item_icon(n), f"ui/items/{n}.png")
 

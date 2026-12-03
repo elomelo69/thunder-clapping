@@ -778,8 +778,14 @@ def build_props():
         "bridge_rail": {"frames": 1, "fps": 1, "size": [68, 40], "origin": [34, 38],
                         "collision": [60, 6, 0, -3], "occluder": False},
     })
-    with open(os.path.join(ART, "props.json"), "w", encoding="utf-8") as fh:
-        json.dump(man, fh, indent=2)
+    man_path = os.path.join(ART, "props.json")
+    merged = {}
+    if os.path.exists(man_path):
+        with open(man_path, encoding="utf-8") as fh:
+            merged = json.load(fh)
+    merged.update(man)
+    with open(man_path, "w", encoding="utf-8") as fh:
+        json.dump(merged, fh, indent=2)
     return man
 
 
@@ -886,6 +892,12 @@ def build_fx():
             d.line(pts, fill=(186, 204, 255, 120), width=8)
         sheet.paste(img, (f * 64, 0), img)
     save(sheet, "fx/bolt.png")
+    leaf = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(leaf)
+    ld.polygon([(5, 0), (9, 4), (8, 8), (4, 9), (1, 5), (2, 2)], fill=(122, 168, 84, 255))
+    ld.line([(5, 1), (5, 8)], fill=(78, 118, 58, 255))
+    ld.line([(3, 3), (6, 2)], fill=(158, 198, 112, 255))
+    save(leaf, "fx/leaf.png")
     print("  fx done")
 
 

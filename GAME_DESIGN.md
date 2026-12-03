@@ -14,6 +14,8 @@ push into the wilds beyond Ashmara.
 
 ## 2. Story beats
 
+0. **The prologue.** A short cinematic card sequence: no work for a master's degree, no rent, the
+   road; the storm breaks and lightning takes him. Skippable, then the game fades into the forest.
 1. **The storm.** Ashraful, broke and sleeping rough, is struck by lightning beside a road.
 2. **The forest.** He wakes in Ashmara Wood. Talukdar the farmer finds him, gives him water, and
    walks him west to the village.
@@ -23,8 +25,8 @@ push into the wilds beyond Ashmara.
    supply contract board gives the first economic goal.
 5. **The raid.** After the second harvest, goblins and an ogre fall on the village. Ashraful fights
    them off and is hurt doing it.
-6. **The invitation.** The villagers, surprised by his stand, send him to Guildmaster Karim. He joins
-   the adventurers' guild and takes his first commission.
+6. **The invitation.** The villagers, surprised by his stand, send him to Guildmaster Karim. At the
+   guild hall, Receptionist Lina registers him at rank F and explains hunts and deliveries.
 7. **The wilds.** Commissions and rank-ups open the eastern woods, where the horned ogre **Gorehorn**
    waits in a clearing.
 
@@ -73,7 +75,8 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 ### Farming
 - Tools: hoe, watering can (given by Rahima); seeds bought from Rafi.
 - Steps: till → plant → water → grow → harvest. Untended or unwatered crops stall.
-- Growth: 16 s per stage while watered; rice and carrot 4 stages, cabbage 3.
+- Growth: 16 s per stage while watered; rice and carrot 4 stages, cabbage 3. The 300-coin
+  irrigation upgrade auto-waters planted crops and doubles growth speed.
 - Harvest yields 1 produce (2 with Green Thumb) and increments the harvest counter, which drives the raid trigger.
 - Plot state (tilled, crop, stage, watered, ready) is serialized with the save.
 
@@ -81,7 +84,9 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 - Trees take several axe swings and drop wood; rocks drop stone and occasionally ore; fibre bushes
   drop fibre. Nodes deplete and respawn after a cooldown.
 - Workbench recipes: Iron Axe (3 wood, 2 stone, 1 ore), Iron Sword (2 wood, 3 stone, 2 ore),
-  Herbal Tonic (2 fibre, 1 cabbage).
+  Leather Vest (4 fibre, 2 wood), Herbal Tonic (2 fibre, 1 cabbage).
+- Equipment slots for weapon and armour; the sword adds +6 attack, the vest +2 defence, which is
+  subtracted from every incoming hit (minimum 1 damage).
 
 ### Economy
 - Coins from selling produce, monster drops and contracts; spent on seeds, potions and materials.
@@ -94,13 +99,14 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 - Enemies telegraph with a wind-up, then a hurtbox; hit-stop and camera shake sell impact.
 - Damage numbers, floating health bars, boss bar at the top of the screen.
 - Enemy types: goblin (fast, weak), slime (slow, tanky, low damage), ogre (heavy hitter), Gorehorn
-  (boss; ground slam with a wide shockwave).
+  (boss; ground slam with a wide shockwave). Each drops coins and a themed trophy: goblin fang,
+  slime gel, ogre horn, Gorehorn's horn.
 
 ### Progression
 - XP thresholds every 45 XP; each level raises max health and attack slightly.
 - Skills unlock at levels 2–5: Power Strike, Nimble Step, Green Thumb, Thunder Fist.
-- Guild ranks: Bronze (0), Iron (200), Silver (520), Gold (1000) guild XP; each commission pays
-  guild XP and coins. Ranks are the intended gate for later regions.
+- Guild ranks: **F** (0), **E** (150), **D** (400), **C** (800), **B** (1400), **A** (2200), **S**
+  (3200) guild XP. Each commission pays guild XP and coins; ranks gate later regions.
 
 ### Time and weather
 - A day lasts 180 s (07:00 start). Night darkens the world via a CanvasModulate and lights from
@@ -125,13 +131,16 @@ Both rotate: contracts each in-game day, commissions each turn-in.
 
 ### Guild commissions (rotating)
 
-| Kind | Target | Reward |
+| Type | Target | Reward |
 | --- | --- | --- |
-| Goblin cull | 3 goblins | 70 coins, 25 XP, 60 guild XP |
-| Slime clearing | 4 slimes | 55 coins, 20 XP, 50 guild XP |
-| Ogre hunt | 1 ogre | 120 coins, 45 XP, 110 guild XP |
+| Hunt: goblins | 3 goblins | 70 coins, 25 XP, 60 guild XP |
+| Hunt: slimes | 4 slimes | 55 coins, 20 XP, 50 guild XP |
+| Hunt: ogre | 1 ogre | 120 coins, 45 XP, 110 guild XP |
+| Delivery: firewood | 8 wood | 60 coins, 20 XP, 45 guild XP |
+| Delivery: carrots | 5 carrots | 65 coins, 18 XP, 40 guild XP |
 
-All three offers are posted each in-game day; only one may be active at a time.
+Five offers are posted each in-game day; only one may be active at a time. Deliveries consume the
+goods at turn-in; hunts track kills automatically.
 
 ### Skills
 
@@ -148,6 +157,9 @@ All three offers are posted each in-game day; only one may be active at a time.
 - Custom pixel font (Press Start 2P) at small sizes for HUD and dialogue; panel UI built from
   nine-patch style boxes drawn in code.
 - Palette: warm wood and thatch, mossy greens, slate stone, storm blues for night and weather.
+- Animated elements: four-frame swaying tree canopies, four-frame water tiles, drifting leaf
+  particles in the forest, fireflies at night, rotating rain/fog/lightning, lantern and campfire
+  point lights, soft character shadows, smoothed camera with trauma shake.
 - Audio: two exploration themes, a village theme and a boss theme; forest/village/rain ambience;
   ~17 SFX for hits, tools, coins, UI and level-ups.
 
@@ -164,6 +176,6 @@ All three offers are posted each in-game day; only one may be active at a time.
 ## 9. Save model
 
 One JSON slot in `user://` plus settings in `user://settings.cfg`. Persisted: position, health,
-stamina, coins, inventory, level/XP/skills, day/time/weather, story flags, farm plots, kill counts,
-guild XP/commissions/active commission, supply contract and checkpoint. Quick save/load uses the
+stamina, coins, inventory, level/XP/skills, day/time/weather, story flags, farm plots, kill counts, deaths,
+equipment slots, guild XP/commissions/active commission, supply contract and checkpoint. Quick save/load uses the
 same slot.

@@ -151,7 +151,40 @@ execution is the supported check.
 - **Audio was not auditioned** in this session beyond confirming files load and the mixer runs.
 - **One save slot**, no migration version field beyond tolerant key handling.
 
-## 8. Repository state
+## 8. Expansion pass (December 2026)
+
+Completed on top of the repaired build:
+
+- **Prologue cinematic** (`src/ui/prologue.gd/.tscn`): rain, lightning flash, four story cards and a
+  skip control, then a fade into the forest. New Game now routes through it; the world intro skips
+  its duplicate storm cards when the prologue has run.
+- **Tool animations**: the actor rig gained `hoe`, `chop` and `interact` clips, and the player gained
+  a timed one-shot action layer so farming swings and tree chops are visible instead of being
+  overwritten by idle on the next frame.
+- **Guild**: ranks changed from Bronze–Gold to F–S, Receptionist Lina added with a registration flow
+  and a dedicated generated sprite sheet, five rotating commissions covering hunts and resource
+  deliveries, delivery progress derived from the inventory, and turn-in consuming goods.
+- **Equipment and loot**: weapon/armour slots, `Game.weapon_bonus()` and `Game.defense()`, leather
+  vest recipe and icon, trophies for every monster, gear controls and a full stat line in the
+  satchel.
+- **Farm upgrade**: 300-coin irrigation that auto-waters and doubles growth.
+- **Visuals**: animated four-frame water, drifting leaf particles, night fireflies, a tree-free guild
+  forecourt, spaced forest canopies (5-tile footprint), relocated cottage to open the plaza, and new
+  trophy/receptionist/leaf art.
+- **Stability**: fixed the `props.json` pipeline regression (world generator now merges instead of
+  overwriting), fixed a tile-animation setup error, and added regression checks for prop metadata.
+
+Modified files include `game.gd`, `player.gd`, `enemy.gd`, `farm_plot.gd`, `resource_node.gd`,
+`item_db.gd`, `tile_library.gd`, `world.gd`, `world_builder.gd`, `guild_panel.gd`,
+`inventory_panel.gd`, `craft_panel.gd`, `main_menu.gd`, `prologue.gd/.tscn`, `gen_actors.py`,
+`gen_world.py`, `gen_fantasy_art.py`, `tests/test_runner.gd`, `project.godot` and the documentation.
+
+Validation: 153 headless checks pass; import, editor load, title and world scenes run without script
+errors; village, guild, pond and prologue frames were inspected. Not yet tested: input-driven
+prologue playback and skip, registration dialogue, equipment button presses, and the full raid →
+guild → boss chain.
+
+## 9. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

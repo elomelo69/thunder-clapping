@@ -59,8 +59,12 @@ func _process(delta: float) -> void:
 	if crop == "" or harvest_ready:
 		return
 	if not watered:
-		return
-	growth += delta
+		if Game.has_irrigation():
+			watered = true
+			_refresh()
+		else:
+			return
+	growth += delta * (2.0 if Game.has_irrigation() else 1.0)
 	if growth >= GROW_TIME:
 		growth = 0.0
 		stage += 1
@@ -76,7 +80,8 @@ func _process(delta: float) -> void:
 
 
 func _on_new_day(_day: int) -> void:
-	watered = false
+	if not Game.has_irrigation():
+		watered = false
 	zone.prompt = _build_prompt()
 	_refresh()
 	_save_state()
@@ -89,7 +94,9 @@ func water_plant() -> void:
 		_save_state()
 
 
-func _on_used(_player: Node) -> void:
+func _on_used(player: Node) -> void:
+	if player is Player:
+		(player as Player).swing_at(global_position, "hoe")
 	if not tilled:
 		if Game.item_count("hoe") <= 0:
 			Game.notify("Find a hoe to till the soil.")
@@ -106,6 +113,8 @@ func _on_used(_player: Node) -> void:
 			return
 		Game.remove_item(seed_id, 1)
 		crop = String(ItemDB.get_item(seed_id)["crop"])
+		if Game.has_irrigation():
+			watered = true
 		stage = 0
 		harvest_ready = false
 		growth = 0.0

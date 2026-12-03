@@ -49,29 +49,34 @@ the top panel.
 
 - Continuous 80 × 56 tile world: forest, village of Ashmara, farm field, guild hall, eastern
   woods with a boss clearing.
-- Intro storyline: waking in the forest, meeting Talukdar, walking to the village, meeting Elder
-  Rahima, receiving hoe, watering can and seeds.
+- Opening cinematic prologue (poverty, storm, lightning) that flows into the forest awakening,
+  meeting Talukdar, walking to the village and receiving hoe, watering can and seeds.
 - Farming: till, plant, water, four-stage growth (16 s per stage while watered), harvest; rice,
   carrots and cabbage; 14 field plots. Plots persist in the save.
 - Gathering: trees (axe, multiple hits), rocks and fibre bushes respawn on a timer; wood, stone,
   fibre and iron ore feed crafting.
-- Crafting at the workbench: iron axe, iron sword, herbal tonic.
+- Crafting at the workbench: iron axe, iron sword, leather vest, herbal tonic, plus a 300-coin
+  irrigation upgrade that waters crops automatically and doubles their growth speed.
+- Equipment slots for weapon and armour, defence that reduces incoming damage, and monster loot
+  (goblin fangs, slime gel, ogre horns, Gorehorn's trophy).
 - Economy: coins, buy/sell shop with per-item prices, a rotating daily **supply contract** that
   pays a bonus for delivering crops or wood.
 - Combat: light/heavy combos, stamina, dodge i-frames, hit-stop, screen shake, damage numbers,
   enemy wind-ups, health bars; goblins, slimes, ogres and the boss **Gorehorn**.
-- Progression: XP and levels, four unlockable skills, guild XP with Bronze → Iron → Silver → Gold
+- Progression: XP and levels, four unlockable skills, guild XP with **F → E → D → C → B → A → S**
   ranks, monster-kill tracking.
-- Adventurers' guild: three rotating commissions, one active at a time, coin + XP + guild XP
-  rewards, rank-ups.
+- Adventurers' guild: Receptionist Lina handles registration at the hall; five rotating
+  commissions (monster hunts and resource deliveries), one active at a time, coin + XP + guild XP
+  rewards and rank-ups.
 - Story events: goblin raid after two harvests (five raiders), guild invitation after the raid,
   boss encounter in the eastern clearing, region progression flags.
 - Day/night cycle (3-minute days) with dynamic lighting, plus clear / rain / storm weather with
-  ambience and rain particles.
+  ambience, rain particles, drifting leaves, night fireflies and an animated pond.
 - NPC dialogue with relationship-flavoured lines and gift/quest hooks.
 - Save/load (single slot, plus quick save), pause menu, settings (volumes, fullscreen),
   game-over and respawn at the last checkpoint.
-- All art, music and sound effects generated procedurally by the scripts in `tools/`.
+- All art, music and sound effects generated procedurally by the scripts in `tools/`, including
+  dedicated hoe, chop and interaction animations for Ashraful.
 
 ## Project layout
 
@@ -113,9 +118,9 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-113 automated checks cover autoload registration, game state, content data, generated assets,
-combat (including player death), farming, economy, guild commissions, save/load and full world
-assembly. The runner exits 0 on success, 1 on failure.
+153 automated checks cover autoload registration, game state, content data, generated assets,
+combat (including player death), farming, economy, F–S guild commissions (hunts and deliveries),
+equipment, irrigation, save/load, panel construction and full world assembly. The runner exits 0 on success, 1 on failure.
 See `TEST_REPORT.md` for the latest results and what is not covered.
 
 ## Documentation
@@ -129,6 +134,8 @@ See `TEST_REPORT.md` for the latest results and what is not covered.
 ## Known limitations
 
 - Combat and economy balance is first-pass; numbers are tuned for a short demo, not a long campaign.
+- The prologue and guild registration are written and load, but the full input-driven sequence has
+  not been played end-to-end (see `TEST_REPORT.md`).
 - NPCs are stationary; there are no schedules or walk cycles in the village yet.
 - Enemy navigation is direct steering, not navmesh pathfinding, so dense tree clusters can snag them.
 - One save slot; no cloud or per-character saves.

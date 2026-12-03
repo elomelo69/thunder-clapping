@@ -47,11 +47,25 @@ adventure direction only.
 
 ## Milestone 6 — Verification and documentation (done)
 
-- [x] Headless integration suite (113 checks) covering autoloads, state, data, assets, combat,
-      farming, economy, guild, saves and world assembly.
+- [x] Headless integration suite (153 checks) covering autoloads, state, data, assets, combat,
+      farming, economy, guild, equipment, saves and world assembly.
 - [x] Visual QA of the village and farm via captured frames; fixed depth sorting, plaza layout,
       empty objective panel and missing icon.
 - [x] README, design document, roadmap, asset licences, development report, test report.
+
+## Milestone 7 — Playable expansion (done)
+
+- [x] Opening cinematic prologue (unemployment, poverty, storm, strike) leading into the forest.
+- [x] Dedicated hoe, chop and interaction animations plus swing timing.
+- [x] Equipment slots (sword, leather vest), defence, and monster loot drops.
+- [x] Guild ranks F–S, Receptionist Lina, registration flow and five rotating commissions
+      including resource-delivery missions with inventory tracking.
+- [x] Irrigation farm upgrade with automatic watering and double growth.
+- [x] Character statistics (attack, defence, guild rank, kills, deaths) and equipment controls
+      in the satchel panel.
+- [x] Animated water tiles, spaced forest canopies, drifting leaves and night fireflies.
+- [x] Fixed a pipeline regression where `gen_world.py` overwrote fantasy prop metadata, which
+      had made the guild hall, market, notice board and workbench invisible.
 
 ## Next — deepening the life sim
 

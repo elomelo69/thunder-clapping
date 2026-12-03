@@ -62,7 +62,7 @@ func _ready() -> void:
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	vbox.add_child(quit)
 
-	_status = UITheme.label("v0.9 prototype  -  free & original assets", 8, UITheme.MUTED)
+	_status = UITheme.label("v0.8 - Ashmara  -  free & original assets", 8, UITheme.MUTED)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.position = Vector2(120, 336)
 	_status.size = Vector2(400, 12)
@@ -76,7 +76,7 @@ func _ready() -> void:
 func _start_new() -> void:
 	Audio.play_sfx("ui_confirm", 0.05, 0.8)
 	Game.start_new_run()
-	Router.change_scene("res://src/world/world.tscn")
+	Router.change_scene("res://src/ui/prologue.tscn")
 
 
 func _continue_game() -> void:

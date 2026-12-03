@@ -15,10 +15,13 @@ const SETTINGS_PATH := "user://settings.cfg"
 const XP_STEP := 45
 
 const RANKS := [
-	{"name": "Bronze", "xp": 0},
-	{"name": "Iron", "xp": 200},
-	{"name": "Silver", "xp": 520},
-	{"name": "Gold", "xp": 1000},
+	{"name": "F", "xp": 0},
+	{"name": "E", "xp": 150},
+	{"name": "D", "xp": 400},
+	{"name": "C", "xp": 800},
+	{"name": "B", "xp": 1400},
+	{"name": "A", "xp": 2200},
+	{"name": "S", "xp": 3200},
 ]
 
 const SKILLS := {
@@ -59,6 +62,7 @@ var flags: Dictionary = {}
 var farm: Dictionary = {}
 var killed: Dictionary = {}
 var deaths: int = 0
+var equipment: Dictionary = {"weapon": "", "armor": ""}
 
 # --- guild
 var guild_xp: int = 0
@@ -145,6 +149,7 @@ func start_new_run() -> void:
 	farm = {}
 	killed = {}
 	deaths = 0
+	equipment = {"weapon": "", "armor": ""}
 	guild_xp = 0
 	active_commission_id = ""
 	commissions = []
@@ -255,6 +260,50 @@ func add_guild_xp(amount: int) -> void:
 		add_xp(20)
 
 
+# --------------------------------------------------------------- equipment
+func equip_item(id: String) -> bool:
+	var item := ItemDB.get_item(id)
+	var slot := String(item.get("slot", ""))
+	if slot == "" or item_count(id) <= 0:
+		return false
+	equipment[slot] = id
+	notify("Equipped %s" % ItemDB.display_name(id))
+	return true
+
+
+func unequip_slot(slot: String) -> void:
+	equipment[slot] = ""
+
+
+func weapon_bonus() -> float:
+	var id := String(equipment.get("weapon", ""))
+	if id == "" or item_count(id) <= 0:
+		return 0.0
+	return float(ItemDB.get_item(id).get("attack", 0.0))
+
+
+func defense() -> float:
+	var id := String(equipment.get("armor", ""))
+	if id == "" or item_count(id) <= 0:
+		return 0.0
+	return float(ItemDB.get_item(id).get("defense", 0.0))
+
+
+# ------------------------------------------------------------ farm upgrades
+func buy_irrigation() -> bool:
+	if bool(flags.get("irrigation", false)) or coins < 300:
+		return false
+	if not spend_coins(300):
+		return false
+	flags["irrigation"] = true
+	notify("Irrigation bought: crops water themselves and grow faster.")
+	return true
+
+
+func has_irrigation() -> bool:
+	return bool(flags.get("irrigation", false))
+
+
 # ---------------------------------------------------------------- calendar
 func _advance_day() -> void:
 	day += 1
@@ -280,6 +329,8 @@ func is_night() -> bool:
 func register_kill(kind: String) -> void:
 	killed[kind] = int(killed.get(kind, 0)) + 1
 	for c: Dictionary in commissions:
+		if String(c.get("type", "hunt")) != "hunt":
+			continue
 		if String(c.get("id", "")) == active_commission_id and String(c.get("kind", "")) == kind:
 			c["killed"] = int(c.get("killed", 0)) + 1
 			if int(c["killed"]) >= int(c["target"]):
@@ -289,12 +340,16 @@ func register_kill(kind: String) -> void:
 func _refresh_commissions() -> void:
 	commissions = []
 	var offers := [
-		{"kind": "goblin", "target": 3, "coins": 70, "gxp": 60, "xp": 25,
-		 "title": "Goblin Trouble in the East Wood"},
-		{"kind": "slime", "target": 4, "coins": 55, "gxp": 50, "xp": 20,
-		 "title": "Slimes in the Rice Paddies"},
-		{"kind": "ogre", "target": 1, "coins": 120, "gxp": 110, "xp": 45,
-		 "title": "An Ogre Blocks the Old Road"},
+		{"type": "hunt", "kind": "goblin", "target": 3, "coins": 70, "gxp": 60,
+		 "xp": 25, "title": "Goblin Trouble in the East Wood"},
+		{"type": "hunt", "kind": "slime", "target": 4, "coins": 55, "gxp": 50,
+		 "xp": 20, "title": "Slimes in the Rice Paddies"},
+		{"type": "hunt", "kind": "ogre", "target": 1, "coins": 120, "gxp": 110,
+		 "xp": 45, "title": "An Ogre Blocks the Old Road"},
+		{"type": "gather", "item": "wood", "amount": 8, "coins": 60, "gxp": 45,
+		 "xp": 20, "title": "Firewood for the Long Winter"},
+		{"type": "gather", "item": "crop_carrot", "amount": 5, "coins": 65, "gxp": 40,
+		 "xp": 18, "title": "Fresh Carrots for the Guild Pot"},
 	]
 	for i in offers.size():
 		var c: Dictionary = offers[i].duplicate(true)
@@ -309,10 +364,27 @@ func accept_commission(id: String) -> bool:
 	for c: Dictionary in commissions:
 		if String(c["id"]) == id:
 			active_commission_id = id
-			objective = "Hunt: %s" % String(c["title"])
+			objective = ("Hunt: %s" if String(c.get("type", "hunt")) == "hunt"
+				else "Deliver: %s") % String(c["title"])
 			objective_changed.emit(objective)
 			return true
 	return false
+
+
+func commission_progress(c: Dictionary) -> int:
+	if String(c.get("type", "hunt")) == "gather":
+		return mini(item_count(String(c.get("item", ""))), int(c.get("amount", 1)))
+	return int(c.get("killed", 0))
+
+
+func commission_target(c: Dictionary) -> int:
+	if String(c.get("type", "hunt")) == "gather":
+		return int(c.get("amount", 1))
+	return int(c.get("target", 1))
+
+
+func commission_ready(c: Dictionary) -> bool:
+	return commission_progress(c) >= commission_target(c)
 
 
 func active_commission() -> Dictionary:
@@ -326,8 +398,11 @@ func turn_in_commission() -> Dictionary:
 	var c := active_commission()
 	if c.is_empty():
 		return {}
-	if int(c.get("killed", 0)) < int(c.get("target", 1)):
+	if not commission_ready(c):
 		return {}
+	if String(c.get("type", "hunt")) == "gather":
+		if not remove_item(String(c["item"]), int(c["amount"])):
+			return {}
 	add_coins(int(c["coins"]))
 	add_guild_xp(int(c["gxp"]))
 	add_xp(int(c["xp"]))
@@ -425,6 +500,7 @@ func get_save_data() -> Dictionary:
 		"farm": farm.duplicate(true),
 		"killed": killed.duplicate(true),
 		"deaths": deaths,
+		"equipment": equipment.duplicate(true),
 		"guild_xp": guild_xp,
 		"commissions": commissions.duplicate(true),
 		"active_commission_id": active_commission_id,
@@ -456,6 +532,7 @@ func apply_save_data(d: Dictionary) -> void:
 	farm = d.get("farm", {}).duplicate(true)
 	killed = d.get("killed", {}).duplicate(true)
 	deaths = int(d.get("deaths", 0))
+	equipment = d.get("equipment", {"weapon": "", "armor": ""}).duplicate(true)
 	guild_xp = int(d.get("guild_xp", 0))
 	var cs: Array = d.get("commissions", [])
 	commissions = cs.duplicate(true)

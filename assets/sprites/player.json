@@ -65,6 +65,24 @@
       "frames": 6,
       "fps": 8,
       "loop": false
+    },
+    {
+      "name": "hoe",
+      "frames": 4,
+      "fps": 10,
+      "loop": false
+    },
+    {
+      "name": "chop",
+      "frames": 5,
+      "fps": 12,
+      "loop": false
+    },
+    {
+      "name": "interact",
+      "frames": 3,
+      "fps": 8,
+      "loop": false
     }
   ],
   "texture": "player.png"

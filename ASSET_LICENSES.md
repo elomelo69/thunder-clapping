@@ -9,6 +9,9 @@ included. The only third-party files are the font and the engine itself.
 | Asset group | Files | Origin | Licence |
 | --- | --- | --- | --- |
 | Actor sprite sheets | `assets/sprites/*.png`, `*.json` | `tools/gen_actors.py` | Original work, generated for this project |
+| Guild receptionist sheet | `assets/sprites/npc_receptionist.png` | `tools/gen_actors.py` | Original work |
+| Trophies, leather vest, leaf particle | `assets/art/ui/items/*.png`, `assets/art/fx/leaf.png` | `tools/gen_fantasy_art.py`, `tools/gen_world.py` | Original work |
+| Animated water frames | `assets/art/tiles/water.png` | `tools/gen_world.py` | Original work |
 | Terrain tiles, props, FX, UI atlases | `assets/art/tiles/`, `props/`, `fx/`, `ui/` | `tools/gen_world.py` | Original work |
 | Crops, soil, scarecrow, market, board, workbench, guild hall, item icons | `assets/art/crops/`, `assets/art/ui/items/`, `assets/art/props/` | `tools/gen_fantasy_art.py` | Original work |
 | Music, ambience, SFX | `assets/audio/**/*.wav` | `tools/gen_audio.py` | Original work |
@@ -16,6 +19,12 @@ included. The only third-party files are the font and the engine itself.
 | Engine | Godot 4.7.2 | Godot Engine contributors | MIT |
 
 ## Notes on generated content
+
+No third-party art or audio was downloaded during the expansion pass. The requested asset sites
+(itch.io, OpenGameArt, Kenney) were not needed: the existing procedural pipeline already provides a
+single consistent visual style, and keeping everything code-generated avoids licence mixing and
+attribution gaps. If external packs are added later, record each pack, its author, its licence and
+any modifications in this file before committing.
 
 - The generators are deterministic: they seed their own RNG per file, so re-running them produces
   the same assets (modulo deliberate code changes).

@@ -35,6 +35,9 @@ var _env_color := Color(1, 1, 1)
 var _music := ""
 var _amb := ""
 var _region := ""
+var _ambient: Node2D
+var _leaves: CPUParticles2D
+var _fireflies: CPUParticles2D
 var _intro_running := false
 var _game_over_shown := false
 
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_create_triggers()
 	_spawn_regular_monsters()
 	_spawn_boss()
+	_create_ambient()
 	weather = WeatherSystem.new()
 	weather_root.add_child(weather)
 	weather.set_weather(Game.weather)
@@ -136,6 +140,7 @@ func _spawn_npcs() -> void:
 	_add_npc("rahima", "Elder Rahima", "npc_villager", Vector2(27, 35.4), "s")
 	_add_npc("rafi", "Merchant Rafi", "npc_villager", Vector2(29, 35.2), "s")
 	_add_npc("karim", "Guildmaster Karim", "npc_villager", Vector2(34, 25.4), "s")
+	_add_npc("lina", "Receptionist Lina", "npc_receptionist", Vector2(36, 26.2), "s")
 	_add_npc("mitu", "Mitu", "npc_child", Vector2(36, 35.5), "w")
 
 
@@ -246,15 +251,16 @@ func _play_intro() -> void:
 	_intro_running = true
 	player.controllable = false
 	canvas_mod.color = Color(0.28, 0.3, 0.46)
-	await get_tree().create_timer(0.8).timeout
-	await dialogue.run("", [
-		"Rain. Then a white flash.",
-		"Ashraful had been lying beside the road, empty pockets, empty stomach.",
-		"The storm took him somewhere else.",
-	])
-	Router.flash(Color(1.0, 0.98, 0.9, 0.95), 0.5)
-	Audio.play_sfx("thunder", 0.0, 1.0)
-	await get_tree().create_timer(0.9).timeout
+	if not bool(Game.flags.get("prologue_done", false)):
+		await get_tree().create_timer(0.8).timeout
+		await dialogue.run("", [
+			"Rain. Then a white flash.",
+			"Ashraful had been lying beside the road, empty pockets, empty stomach.",
+			"The storm took him somewhere else.",
+		])
+		Router.flash(Color(1.0, 0.98, 0.9, 0.95), 0.5)
+		Audio.play_sfx("thunder", 0.0, 1.0)
+		await get_tree().create_timer(0.9).timeout
 	Audio.play_music("village", 1.5)
 	await dialogue.run("Talukdar", [
 		"Hey. Hey! Can you hear me?",
@@ -422,6 +428,8 @@ func _talk_to(id: String) -> void:
 			return
 		"karim":
 			await _guildmaster()
+		"lina":
+			await _receptionist()
 		"mitu":
 			await dialogue.run("Mitu", [
 				"Did you really fall out of the sky?",
@@ -467,17 +475,40 @@ func _guildmaster() -> void:
 	if not bool(Game.flags.get("guild_joined", false)):
 		await dialogue.run("Guildmaster Karim", [
 			"Karim. Guildmaster of Ashmara.",
-			"You held the east road alone. That is enough for a Bronze badge.",
-			"Take commissions from the board. Hunt, report, get paid.",
+			"You held the east road alone. Lina at the desk will register you.",
+			"Ranks run F to S. Start at F. Earn the rest.",
+		])
+		player.controllable = true
+		return
+	player.controllable = true
+	_open_guild()
+
+
+func _receptionist() -> void:
+	if not bool(Game.flags.get("raid_done", false)):
+		await dialogue.run("Receptionist Lina", [
+			"Registration opens after a trial. The guild has to see you fight.",
+			"Help around the village. Trouble always finds a harvest.",
+		])
+		player.controllable = true
+		return
+	if not bool(Game.flags.get("guild_joined", false)):
+		await dialogue.run("Receptionist Lina", [
+			"Karim told me about the raid. I handle registration.",
+			"Name: Ashraful. Rank: F. That is where everyone starts.",
+			"Commissions are on the board behind me - hunts and deliveries.",
 		])
 		Game.flags["guild_joined"] = true
 		Game.add_guild_xp(25)
 		Game._refresh_commissions()
 		Game.set_objective("Accept a commission at the guild.")
 		Audio.play_sfx("ui_confirm", 0.05, 0.9)
-		CombatFX.toast_banner(hud, "GUILD MEMBER - BRONZE")
+		CombatFX.toast_banner(hud, "GUILD MEMBER - RANK F")
+		player.controllable = true
+		_open_guild()
+		return
 	player.controllable = true
-	guild.open()
+	_open_guild()
 
 
 # ------------------------------------------------------------------ panels
@@ -491,6 +522,12 @@ func _open_craft() -> void:
 	player.controllable = false
 	craft.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
 	craft.open()
+
+
+func _open_guild() -> void:
+	player.controllable = false
+	guild.closed.connect(_on_panel_closed, CONNECT_ONE_SHOT)
+	guild.open()
 
 
 func _open_notice() -> void:
@@ -609,6 +646,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if player == null:
 		return
+	if _ambient != null:
+		_ambient.position = player.global_position
+	if _fireflies != null:
+		_fireflies.emitting = Game.is_night()
 	_update_environment(delta)
 	_update_region_audio()
 
@@ -619,6 +660,46 @@ func _nearest_checkpoint() -> Vector2:
 	if in_village:
 		return Vector2(player.global_position.x, player.global_position.y - 8)
 	return Game.checkpoint
+
+
+func _create_ambient() -> void:
+	_ambient = Node2D.new()
+	_ambient.name = "Ambient"
+	add_child(_ambient)
+	_leaves = CPUParticles2D.new()
+	_leaves.name = "Leaves"
+	_leaves.amount = 18
+	_leaves.lifetime = 7.0
+	_leaves.preprocess = 3.0
+	_leaves.texture = load("res://assets/art/fx/leaf.png")
+	_leaves.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_leaves.emission_rect_extents = Vector2(320, 190)
+	_leaves.direction = Vector2(0.6, -0.2)
+	_leaves.spread = 25.0
+	_leaves.gravity = Vector2(4, 10)
+	_leaves.initial_velocity_min = 8.0
+	_leaves.initial_velocity_max = 22.0
+	_leaves.scale_amount_min = 0.5
+	_leaves.scale_amount_max = 1.1
+	_leaves.color = Color(0.72, 0.86, 0.52, 0.8)
+	_ambient.add_child(_leaves)
+	_fireflies = CPUParticles2D.new()
+	_fireflies.name = "Fireflies"
+	_fireflies.amount = 22
+	_fireflies.lifetime = 4.5
+	_fireflies.preprocess = 2.0
+	_fireflies.texture = load("res://assets/art/fx/glow.png")
+	_fireflies.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_fireflies.emission_rect_extents = Vector2(300, 170)
+	_fireflies.direction = Vector2(0, -1)
+	_fireflies.spread = 60.0
+	_fireflies.gravity = Vector2(0, -1)
+	_fireflies.initial_velocity_min = 2.0
+	_fireflies.initial_velocity_max = 9.0
+	_fireflies.scale_amount_min = 0.06
+	_fireflies.scale_amount_max = 0.16
+	_fireflies.color = Color(1.0, 0.94, 0.55, 0.9)
+	_ambient.add_child(_fireflies)
 
 
 func _update_environment(delta: float) -> void:
@@ -668,13 +749,23 @@ func _update_region_audio() -> void:
 
 func _take_screenshot(farm_view: bool = false) -> void:
 	await get_tree().create_timer(0.6).timeout
-	if farm_view:
+	if "--pond" in OS.get_cmdline_user_args():
+		player.global_position = builder.tile_pos(58, 23.5)
+	elif "--guild" in OS.get_cmdline_user_args():
+		player.global_position = builder.tile_pos(34, 26.6)
+	elif farm_view:
 		player.global_position = builder.tile_pos(19, 43)
 	else:
 		player.global_position = builder.tile_pos(28, 36)
 	await get_tree().create_timer(1.0).timeout
 	var img := get_viewport().get_texture().get_image()
-	var file := "shot_farm.png" if farm_view else "shot_world.png"
+	var file := "shot_world.png"
+	if farm_view:
+		file = "shot_farm.png"
+	elif "--guild" in OS.get_cmdline_user_args():
+		file = "shot_guild.png"
+	elif "--pond" in OS.get_cmdline_user_args():
+		file = "shot_pond.png"
 	var path := ProjectSettings.globalize_path("res://.tools/" + file)
 	img.save_png(path)
 	print("SCREENSHOT ", path)

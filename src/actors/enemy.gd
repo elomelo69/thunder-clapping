@@ -11,16 +11,20 @@ enum State { IDLE, PATROL, CHASE, WINDUP, ATTACK, RECOVER, HURT, DEAD }
 const TYPES := {
 	"goblin": {"sheet": "goblin", "hp": 40.0, "speed": 68.0, "damage": 8.0,
 		"range": 32.0, "windup": 0.34, "cooldown": 1.05, "detect": 185.0,
-		"knockback": 150.0, "xp": 16, "coins": 4, "heavy": false},
+		"knockback": 150.0, "xp": 16, "coins": 4, "heavy": false,
+		"loot": {"goblin_fang": 0.55}},
 	"slime": {"sheet": "slime", "hp": 30.0, "speed": 54.0, "damage": 6.0,
 		"range": 28.0, "windup": 0.42, "cooldown": 1.25, "detect": 150.0,
-		"knockback": 110.0, "xp": 11, "coins": 2, "heavy": false},
+		"knockback": 110.0, "xp": 11, "coins": 2, "heavy": false,
+		"loot": {"slime_gel": 0.7}},
 	"ogre": {"sheet": "ogre", "hp": 120.0, "speed": 46.0, "damage": 16.0,
 		"range": 38.0, "windup": 0.62, "cooldown": 1.7, "detect": 210.0,
-		"knockback": 260.0, "xp": 45, "coins": 14, "heavy": true},
+		"knockback": 260.0, "xp": 45, "coins": 14, "heavy": true,
+		"loot": {"ogre_horn": 0.85}},
 	"boss": {"sheet": "boss", "hp": 320.0, "speed": 56.0, "damage": 22.0,
 		"range": 46.0, "windup": 0.75, "cooldown": 1.5, "detect": 260.0,
-		"knockback": 320.0, "xp": 160, "coins": 90, "heavy": true},
+		"knockback": 320.0, "xp": 160, "coins": 90, "heavy": true,
+		"loot": {"gorehorn_trophy": 1.0, "ogre_horn": 0.6}},
 }
 
 @export var kind: String = "goblin"
@@ -338,6 +342,13 @@ func _die() -> void:
 		Game.add_coins(coin_reward)
 		CombatFX.popup(get_parent(), global_position - Vector2(0, 40),
 			"+%d c" % coin_reward, UITheme.GOLD)
+	var loot: Dictionary = TYPES.get(kind, {}).get("loot", {})
+	for item_id: String in loot:
+		if randf() <= float(loot[item_id]):
+			Game.add_item(item_id, 1)
+			CombatFX.popup(get_parent(),
+				global_position + Vector2(10, -52), "+" + ItemDB.display_name(item_id),
+				UITheme.GREEN)
 	died.emit(self)
 	var tw := create_tween()
 	tw.tween_interval(1.4)

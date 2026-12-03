@@ -18,7 +18,14 @@ const ITEMS := {
 	"water": {"name": "Watering Can", "buy": 0, "sell": 0, "kind": "tool"},
 	"axe": {"name": "Woodcutter's Axe", "buy": 0, "sell": 0, "kind": "tool", "power": 1},
 	"iron_axe": {"name": "Iron Axe", "buy": 0, "sell": 0, "kind": "tool", "power": 2},
-	"sword": {"name": "Iron Sword", "buy": 0, "sell": 0, "kind": "tool", "attack": 6.0},
+	"sword": {"name": "Iron Sword", "buy": 0, "sell": 0, "kind": "weapon",
+		"slot": "weapon", "attack": 6.0},
+	"leather_vest": {"name": "Leather Vest", "buy": 0, "sell": 18, "kind": "armor",
+		"slot": "armor", "defense": 2.0},
+	"goblin_fang": {"name": "Goblin Fang", "buy": 0, "sell": 9, "kind": "trophy"},
+	"slime_gel": {"name": "Slime Gel", "buy": 0, "sell": 6, "kind": "trophy"},
+	"ogre_horn": {"name": "Ogre Horn", "buy": 0, "sell": 28, "kind": "trophy"},
+	"gorehorn_trophy": {"name": "Gorehorn's Horn", "buy": 0, "sell": 120, "kind": "trophy"},
 }
 
 const CROPS := {
@@ -34,6 +41,8 @@ const RECIPES := [
 	 "desc": "A real blade: +6 attack."},
 	{"id": "potion", "name": "Herbal Tonic", "cost": {"fiber": 2, "crop_cabbage": 1},
 	 "desc": "Restores 40 health."},
+	{"id": "leather_vest", "name": "Leather Vest", "cost": {"fiber": 4, "wood": 2},
+	 "desc": "Sturdy hide: +2 defence while equipped."},
 ]
 
 

@@ -83,6 +83,16 @@ FARMER_PAL = {
     "metal": (168, 172, 168, 255),
 }
 
+RECEPTION_PAL = {
+    "skin": (214, 164, 118, 255), "skin_sh": (164, 116, 82, 255),
+    "hair": (118, 64, 44, 255), "hair_sh": (82, 42, 30, 255),
+    "cloth": (64, 82, 118, 255), "cloth_hi": (96, 118, 158, 255),
+    "pants": (58, 54, 50, 255), "pants_hi": (84, 78, 70, 255),
+    "boot": (62, 46, 36, 255), "boot_hi": (94, 72, 54, 255),
+    "accent": (188, 152, 72, 255), "accent_hi": (230, 196, 116, 255),
+    "metal": (176, 180, 184, 255),
+}
+
 VILLAGER_PAL = {
     "skin": (216, 160, 112, 255), "skin_sh": (166, 112, 78, 255),
     "hair": (52, 38, 32, 255), "hair_sh": (34, 24, 20, 255),
@@ -128,7 +138,9 @@ MIRROR = {"s": "s", "sw": "se", "w": "e", "nw": "ne", "n": "n"}
 PLAYER_ANIMS = [("idle", 4, 6, True), ("walk", 8, 10, True), ("run", 8, 14, True),
                 ("punch_light", 4, 16, False), ("punch_heavy", 5, 12, False),
                 ("kick", 5, 14, False), ("dodge", 4, 14, False),
-                ("hurt", 2, 10, False), ("death", 6, 8, False)]
+                ("hurt", 2, 10, False), ("death", 6, 8, False),
+                ("hoe", 4, 10, False), ("chop", 5, 12, False),
+                ("interact", 3, 8, False)]
 ENEMY_ANIMS = [("idle", 4, 6, True), ("walk", 6, 9, True), ("attack", 4, 12, False),
                ("hurt", 2, 10, False), ("death", 6, 8, False)]
 BRUTE_ANIMS = [("idle", 4, 5, True), ("walk", 6, 8, True), ("attack", 5, 9, False),
@@ -252,6 +264,37 @@ class Actor:
             p["far_arm"] = dict(mode="hurt", ext=0.0)
             p["near_leg"] = dict(ext=-2.0, lift=2.5 * q, spread=-1.0)
             p["far_leg"] = dict(ext=2.0, lift=1.0 * q, spread=1.0)
+        elif anim == "hoe":
+            curve = [0.0, 0.55, 1.0, 0.35]
+            ext = curve[min(f, 3)]
+            p["attack"] = ext
+            p["lean"] = 1.2 + 3.0 * ext
+            p["crouch"] = 1.6 * ext
+            p["bob"] = -0.4
+            p["near_arm"] = dict(mode="punch", ext=ext * 1.25, back=0.0)
+            p["far_arm"] = dict(mode="punch", ext=ext * 1.1, back=0.0)
+            p["near_leg"] = dict(ext=1.8, lift=0.0, spread=-1.2)
+            p["far_leg"] = dict(ext=-1.2, lift=0.0, spread=1.2)
+        elif anim == "chop":
+            curve = [-0.6, -0.35, 0.15, 1.0, 0.5]
+            ext = curve[min(f, 4)]
+            p["attack"] = max(0.0, ext)
+            p["windup"] = max(0.0, -ext)
+            p["lean"] = 1.6 + 3.4 * max(0.0, ext) + 1.4 * max(0.0, -ext)
+            p["bob"] = -1.5 if ext < 0.0 else -0.5
+            p["near_arm"] = dict(mode="punch", ext=max(0.0, ext) * 1.15,
+                                 back=max(0.0, -ext))
+            p["far_arm"] = dict(mode="punch", ext=max(0.0, ext) * 1.05,
+                                back=max(0.0, -ext) * 0.8)
+            p["near_leg"] = dict(ext=2.4, lift=0.0, spread=-1.3)
+            p["far_leg"] = dict(ext=-2.0, lift=0.0, spread=1.3)
+        elif anim == "interact":
+            q = f / max(1, n - 1)
+            reach = math.sin(q * math.pi)
+            p["lean"] = 1.4 * reach
+            p["near_arm"] = dict(mode="punch", ext=7.5 * reach, back=0.0)
+            p["far_arm"] = dict(mode="hang", ext=-1.5 * reach, lift=0.0)
+            p["head_tilt"] = 0.5
         elif anim == "special":
             curve = [0.0, -0.4, -0.5, 0.2, 1.0, 0.5]
             ext = curve[min(f, 5)]
@@ -714,5 +757,7 @@ if __name__ == "__main__":
     save_actor(Actor("npc_farmer", FARMER_PAL, "farmer", NPC_ANIMS), "npc_farmer")
     save_actor(Actor("npc_villager", VILLAGER_PAL, "villager", NPC_ANIMS), "npc_villager")
     save_actor(Actor("npc_child", VILLAGER_PAL, "child", NPC_ANIMS), "npc_child")
+    save_actor(Actor("npc_receptionist", RECEPTION_PAL, "villager", NPC_ANIMS),
+               "npc_receptionist")
     make_slime()
     preview()

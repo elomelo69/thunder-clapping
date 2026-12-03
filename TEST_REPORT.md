@@ -18,10 +18,20 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run (after the error-repair pass):
+Latest run (after the expansion pass):
 
 ```
-checks: 113   failures: 0
+checks: 153   failures: 0
+  state      21
+  content    44
+  assets      9
+  combat     13
+  farming     8
+  economy     2
+  guild       6
+  save        9
+  expansion  26
+  world      15
 RESULT: PASS
 ```
 
@@ -33,71 +43,75 @@ initialised exactly as in the game.
 
 | Group | Checks | What is asserted |
 | --- | --- | --- |
-| State | 21 | autoload registration (Game, Audio, SaveManager, Router), new-run defaults, inventory stacking/removal limits, coin add/spend/overspend, XP and level-ups, skill unlock, midnight rollover, daily contract refresh |
-| Content data | 35 | every crop has a valid seed and yield item, every recipe output and material exists in the item DB, an icon file exists for every item |
-| Assets | 9 | player idle/walk/diagonal-attack animations, walk frame count, eight tile atlases, eight grass variants, attack animation for all four monster kinds |
-| Combat | 13 | sprite frames assigned, spawn health, damage and hurt state, stamina cost, dodge state and i-frames, goblin health, lethal damage, kill registration, player death and `Game.deaths` bookkeeping |
-| Farming | 8 | tilling, planting (and seed consumption), watering, harvest yield, plot clearing, harvest counter, persistence into `Game.farm` |
-| Economy | 2 | supply contract delivery consumes the requested item and pays coins |
-| Guild | 6 | three commissions posted, accept, single-active rule, kill tracking, turn-in, guild XP award, active id cleared |
-| Save | 9 | file write, coin/inventory/flag/death-count/position restoration, deletion |
-| World | 10 | 14 plots built, player spawn, HUD and dialogue creation, ≥8 monsters, guild and market anchors, camera limits, five-raider raid wave, time scale restored |
+| State | 21 | autoload registration (`Game`, `Audio`, `SaveManager`, `Router`), new-run defaults, inventory stack/removal limits, coin add/spend/overspend, XP and levels, skill unlock, midnight rollover, daily contract refresh |
+| Content data | 44 | crop seed/yield/stage data, recipe outputs and materials, item icons on disk for **every** item including trophies, vest and new drops |
+| Assets | 9 | player idle/walk/diagonal/heavy animations, walk frame count, eight tile atlases, eight grass variants, attack animations for all four monster kinds |
+| Combat | 13 | sprite frames, spawn health, damage and hurt state, stamina cost, dodge state and i-frames, goblin health, lethal damage, kill registration, player death and `Game.deaths` |
+| Farming | 8 | tilling, planting and seed consumption, watering, harvest, plot clearing, harvest counter, persistence |
+| Economy | 2 | supply contract delivery consumes goods and pays coins |
+| Guild | 6 | five commissions posted, accept, single-active rule, kill tracking, turn-in, guild XP, active id cleared |
+| Save | 9 | write, coin/inventory/flag/death/equipment/position restoration, deletion |
+| Expansion | 26 | rank F start and E at 150 XP, weapon and armour equip/bonuses, 300-coin irrigation purchase and no double-buy, gathering commission accept/progress/turn-in/consumption, hoe/chop/interact animations, receptionist sprite sheet, prologue scene existence, goblin loot table, fantasy prop metadata (guild hall, market, workbench, notice board) |
+| World | 15 | 14 plots, player spawn, HUD/dialogue creation, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, time scale, receptionist spawn, ambient layer, guild/craft/inventory panels open |
 
-Total: 113.
+Total: 153.
 
 ### Notes and warnings observed
 
+- A clean reimport after deleting `.godot` produces no script errors.
 - The run ends with `WARNING: 8 ObjectDB instances were leaked at exit` and a few engine RID/static
-  string shutdown messages in headless mode. These come from dynamically created UI/particles being
-  freed during process teardown; they do not appear when the game runs normally and no test fails
-  because of them.
-- `--check-only --script` is not used: it does not load project autoloads and would report false
-  missing-symbol errors for `Game`, `Audio`, `Router` and `Saves`. Scene-based execution is the
-  supported validation path.
+  string shutdown messages in headless mode, from dynamically created UI/particles freed during
+  teardown. They do not appear in normal scene runs and no test fails because of them.
+- `--check-only --script` is not used: it does not load project autoloads and reports false
+  missing-symbol errors for `Game`, `Audio` and `SaveManager`. Scene-based execution is the
+  supported path.
+
+## Scene and startup validation
+
+- `godot --headless --path . --import` — clean.
+- `godot --headless --editor --quit` — clean.
+- Title scene (`--quit-after 180`) — clean.
+- World scene (`--quit-after 180`) — clean.
+- Title screen launched windowed for 300 frames — no errors or warnings.
+- Prologue scene launched windowed with `--shot` — renders the rain, moon, title and first card.
 
 ## Manual / visual verification
 
-Two frames were captured from the running world and inspected:
+Frames captured from the running world and inspected:
 
-1. **Village** (`.tools/shot_world.png`): HUD (health, stamina, level, coins, day/time, weather),
-   village buildings, well, market stall, campfire, lanterns, flowers, NPCs, and a player standing
-   *in front of* a building — confirming Y-sorted occlusion. The interaction prompt appears for the
-   nearby Elder, and the empty objective panel is hidden.
-2. **Farm** (`.tools/shot_farm.png`): 14 soil plots with edging, scarecrow, workbench, fence line,
-   farm track and surrounding forest; player visible at the field entrance.
+1. **Village** (`.tools/shot_world.png`): market stall, notice board, workbench, well, campfire,
+   lantern, moved cottage, NPCs, HUD, interaction prompt; depth sorting intact.
+2. **Guild forecourt** (`.tools/shot_guild.png`): guild hall façade with stone base, door, banner,
+   Guildmaster Karim and Receptionist Lina, clear tree-free yard.
+3. **Pond** (`.tools/shot_pond.png`): animated water surface, spaced tree canopies, slime, rocks,
+   mushroom, visible player character.
+4. **Prologue** (`.tools/shot_prologue.png`): night rain, moon, title rule, first story card,
+   skip hint.
 
-These frames are development artefacts under `.tools/` and are not committed.
+These frames live in `.tools/` (ignored by git).
 
 ## Not covered
 
 The following were **not** executed and are not claimed as working:
 
-- Input-driven end-to-end play: intro dialogue chain, walking to the village, raid completion,
-  guild invitation, boss fight, game-over/respawn, shop/craft/guild/notice panels, pause and
-  settings menus. These were built and code-reviewed, and the systems beneath them are tested, but
-  no automated input script or human run-through was performed in this session.
-- Audio playback was not auditioned; only file loading and the mixer path are exercised.
+- Input-driven end-to-end play: prologue playback and skip, intro dialogue chain, walking to the
+  village, raid completion, guild registration through Lina, the boss fight, game-over/respawn,
+  quick save/load and settings menus.
+- Equipment button interaction in the inventory panel (the panel opens and builds; button presses
+  were not simulated).
+- Audio playback beyond file loading and the mixer path.
 - Performance/frame-time profiling on low-end hardware.
-- Multi-resolution and fullscreen behaviour.
-- Controller input.
-- Save compatibility with builds older than the current format (tolerant loading is implemented
-  but not tested against real old files).
+- Multi-resolution and fullscreen behaviour, controller input.
 
 ## Reproduce
 
 ```bash
-# import (first run or after adding assets)
 godot --headless --path . --import
-
-# automated checks
 godot --headless --path . res://tests/test_runner.tscn
-
-# title screen smoke test
-godot --headless --path . res://src/main.tscn --quit-after 120
-
-# world screenshot (windowed, writes .tools/shot_world.png)
+godot --headless --path . res://src/main.tscn --quit-after 180
 godot --path . res://src/world/world.tscn -- --shot
-
-# farm screenshot
 godot --path . res://src/world/world.tscn -- --shot --farm
+godot --path . res://src/world/world.tscn -- --shot --guild
+godot --path . res://src/world/world.tscn -- --shot --pond
+godot --path . res://src/ui/prologue.tscn -- --shot
 ```

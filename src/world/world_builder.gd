@@ -196,7 +196,7 @@ func _draw_ground() -> void:
 						Vector2i(rng.randi_range(0, int(variants["stone"]) - 1), 0))
 				WATER:
 					ground.set_cell(Vector2i(x, y), int(src["water"]),
-						Vector2i(rng.randi_range(0, int(variants["water"]) - 1), 0))
+						Vector2i(0, 0))
 
 
 func _draw_edges() -> void:
@@ -367,7 +367,7 @@ func _place_landmarks() -> void:
 	anchors["farm_house"] = tile_pos(17, 36)
 	add_prop("hut_0", 19, 34)
 	add_prop("hut_1", 24, 30)
-	add_prop("hut_2", 31, 38)
+	add_prop("hut_2", 33, 39)
 	var guild := add_prop("guild_hall", 34, 23)
 	anchors["guild"] = tile_pos(34, 23)
 	anchors["guild_door"] = tile_pos(34, 23) + Vector2(0, -54)
@@ -421,10 +421,11 @@ func _scatter_vegetation() -> void:
 			if terrain[idx] == WATER or terrain[idx] == STONE:
 				continue
 			var in_village := x >= 18 and x <= 40 and y >= 26 and y <= 42
+			var in_guild_yard := x >= 28 and x <= 41 and y >= 16 and y <= 27
 			var in_farm := x >= 12 and x <= 22 and y >= 43 and y <= 48
 			var near_start := Vector2(x, y).distance_to(Vector2(69, 45)) < 4.5
 			var roll := rng.randf()
-			if in_village or in_farm or near_start:
+			if in_village or in_guild_yard or in_farm or near_start:
 				if terrain[idx] == DIRT or terrain[idx] == STONE:
 					continue
 				if roll < 0.10:
@@ -437,7 +438,7 @@ func _scatter_vegetation() -> void:
 					add_prop("fern", x, y, rng.randi_range(0, 3), false)
 				continue
 			if terrain[idx] == FOREST:
-				if roll < 0.20:
+				if roll < 0.13:
 					_add_tree(x, y)
 				elif roll < 0.32:
 					add_prop("bush", x, y, rng.randi_range(0, 3))
@@ -450,7 +451,7 @@ func _scatter_vegetation() -> void:
 				elif roll < 0.62:
 					add_prop("grass", x, y, rng.randi_range(0, 3), false)
 			else:
-				if roll < 0.06:
+				if roll < 0.035:
 					_add_tree(x, y)
 				elif roll < 0.12:
 					add_prop("bush", x, y, rng.randi_range(0, 3))
@@ -481,12 +482,12 @@ func _add_tree(x: int, y: int) -> void:
 	node.name = "Tree_%d_%d" % [x, y]
 	entities.add_child(node)
 	blocked[_idx(x, y)] = 1
-	# A tree canopy covers its neighbours visually, keep them free of clutter.
-	for dy in range(-1, 1):
-		for dx in range(-1, 1):
-			if in_bounds(x + dx, y + dy) and dx != 0 or dy != 0:
-				if in_bounds(x + dx, y + dy):
-					blocked[_idx(x + dx, y + dy)] = 1
+	# A canopy spans roughly five tiles; reserve that footprint so trees
+	# do not fuse into an unreadable wall of leaves.
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if in_bounds(x + dx, y + dy):
+				blocked[_idx(x + dx, y + dy)] = 1
 
 
 func _block_spawn_clearings() -> void:

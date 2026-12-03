@@ -6,6 +6,7 @@ extends Node
 var checks := 0
 var failures: Array[String] = []
 var _stage := ""
+var group_counts := {}
 
 
 func _ready() -> void:
@@ -14,6 +15,8 @@ func _ready() -> void:
 	print("")
 	print("=== THUNDER CLAPPING TESTS ===")
 	print("checks: %d   failures: %d" % [checks, failures.size()])
+	for group: String in group_counts:
+		print("  %-10s %d" % [group, int(group_counts[group])])
 	if failures.is_empty():
 		print("RESULT: PASS")
 		get_tree().quit(0)
@@ -26,6 +29,7 @@ func _ready() -> void:
 
 func check(condition: bool, message: String) -> void:
 	checks += 1
+	group_counts[_stage] = int(group_counts.get(_stage, 0)) + 1
 	if not condition:
 		failures.append("[%s] %s" % [_stage, message])
 		printerr("FAIL [%s] %s" % [_stage, message])
@@ -48,6 +52,8 @@ func _run() -> void:
 	_test_guild()
 	_stage = "save"
 	_test_save()
+	_stage = "expansion"
+	_test_expansion()
 	_stage = "world"
 	await _test_world()
 
@@ -214,7 +220,7 @@ func _test_guild() -> void:
 	Game.flags["raid_done"] = true
 	Game.flags["guild_joined"] = true
 	Game._refresh_commissions()
-	check(Game.commissions.size() == 3, "guild posts three commissions")
+	check(Game.commissions.size() == 5, "guild posts five commissions")
 	var c: Dictionary = Game.commissions[0]
 	check(Game.accept_commission(String(c["id"])), "commission can be accepted")
 	check(not Game.accept_commission(String(Game.commissions[1]["id"])),
@@ -229,10 +235,61 @@ func _test_guild() -> void:
 	check(Game.active_commission_id == "", "active commission clears")
 
 
+func _test_expansion() -> void:
+	Game.start_new_run()
+	check(Game.rank_name() == "F", "guild starts at rank F")
+	Game.add_guild_xp(150)
+	check(Game.rank_name() == "E", "150 guild xp reaches rank E")
+
+	Game.add_item("sword", 1)
+	Game.add_item("leather_vest", 1)
+	check(Game.equip_item("sword"), "sword can be equipped")
+	check(Game.weapon_bonus() == 6.0, "equipped sword grants +6 attack")
+	check(Game.equip_item("leather_vest"), "armour can be equipped")
+	check(Game.defense() == 2.0, "equipped vest grants +2 defence")
+
+	Game.coins = 400
+	check(Game.buy_irrigation(), "irrigation can be bought")
+	check(Game.coins == 100, "irrigation costs 300 coins")
+	check(Game.has_irrigation(), "irrigation flag is set")
+	check(not Game.buy_irrigation(), "irrigation cannot be bought twice")
+
+	Game.flags["raid_done"] = true
+	Game.flags["guild_joined"] = true
+	Game._refresh_commissions()
+	var gather: Dictionary = {}
+	for c: Dictionary in Game.commissions:
+		if String(c.get("type", "hunt")) == "gather":
+			gather = c
+	check(not gather.is_empty(), "guild posts a gathering commission")
+	var gid := String(gather["id"])
+	var item := String(gather["item"])
+	var amount := int(gather["amount"])
+	Game.add_item(item, amount)
+	check(Game.accept_commission(gid), "gathering commission can be accepted")
+	check(Game.commission_ready(gather), "delivered goods complete the commission")
+	var coins := Game.coins
+	check(not Game.turn_in_commission().is_empty(), "gathering commission turns in")
+	check(Game.coins > coins, "gathering commission pays coins")
+	check(Game.item_count(item) == 0, "gathering commission consumes the goods")
+
+	var frames := SpriteLibrary.build("player")
+	for clip: String in ["hoe_s", "chop_s", "interact_s"]:
+		check(frames.has_animation(clip), "player has %s animation" % clip)
+	check(SpriteLibrary.build("npc_receptionist").has_animation("idle_s"),
+		"receptionist sprite sheet loads")
+	check(ResourceLoader.exists("res://src/ui/prologue.tscn"), "prologue scene exists")
+	check(Enemy.TYPES["goblin"]["loot"].has("goblin_fang"), "goblins have loot configured")
+	for prop: String in ["guild_hall", "market_stall", "workbench", "notice_board"]:
+		check(not PropArt.info(prop).is_empty(), "%s prop metadata present" % prop)
+
+
 func _test_save() -> void:
 	Game.add_item("potion", 2)
 	Game.coins = 321
 	Game.deaths = 7
+	Game.add_item("sword", 1)
+	Game.equip_item("sword")
 	Game.flags["test_flag"] = true
 	check(SaveManager.save_game(Vector2(100, 200)), "save file writes")
 	Game.coins = 0
@@ -241,6 +298,7 @@ func _test_save() -> void:
 	check(SaveManager.load_game(), "save file loads")
 	check(Game.coins == 321, "coins restored from save")
 	check(Game.deaths == 7, "death count restored from save")
+	check(String(Game.equipment.get("weapon", "")) == "sword", "equipment restored from save")
 	check(Game.item_count("potion") == 2, "inventory restored from save")
 	check(bool(Game.flags.get("test_flag", false)), "flags restored from save")
 	check(SaveManager.loaded_position == Vector2(100, 200), "player position restored")
@@ -267,6 +325,20 @@ func _test_world() -> void:
 		"monsters populate the forest")
 	check(world.builder.anchors.has("guild"), "guild hall anchor exists")
 	check(world.builder.anchors.has("market"), "market anchor exists")
+	check(world._npcs.has("lina"), "guild receptionist spawns")
+	check(world._ambient != null, "ambient particle layer exists")
+	world.guild.open()
+	await get_tree().process_frame
+	check(world.guild.visible, "guild panel opens")
+	world.guild.close()
+	world.craft.open()
+	await get_tree().process_frame
+	check(world.craft.visible, "craft panel opens")
+	world.craft.close()
+	world.inventory.open()
+	await get_tree().process_frame
+	check(world.inventory.visible, "inventory panel opens")
+	world.inventory.close()
 	check(world.player.camera.limit_right == WorldBuilder.W * WorldBuilder.TILE,
 		"camera limits cover the map")
 

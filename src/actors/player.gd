@@ -68,6 +68,8 @@ var _footstep := 0.0
 var _prompt := ""
 var _scan := 0.0
 var _interact_cache: Array = []
+var _action_anim := ""
+var _action_time := 0.0
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var hurtbox: Hurtbox = $Hurtbox
@@ -123,6 +125,9 @@ func _physics_process(delta: float) -> void:
 
 func _tick(delta: float) -> void:
 	invulnerable = maxf(0.0, invulnerable - delta)
+	_action_time = maxf(0.0, _action_time - delta)
+	if _action_time <= 0.0:
+		_action_anim = ""
 	_combo_timer = maxf(0.0, _combo_timer - delta)
 	_regen_delay = maxf(0.0, _regen_delay - delta)
 	if _regen_delay <= 0.0 and state != State.DODGE and not Game.is_night():
@@ -260,9 +265,7 @@ func _collect_hits() -> void:
 		if not target.has_method("receive_hit"):
 			continue
 		_hit_targets[target] = true
-		var base := Game.attack_damage()
-		if Game.item_count("sword") > 0:
-			base += 6.0
+		var base := Game.attack_damage() + Game.weapon_bonus()
 		var dmg := base * float(_attack_data["damage"])
 		if _attack_kind == "heavy" and Game.has_skill("Power Strike"):
 			dmg += 6.0
@@ -316,6 +319,7 @@ func _handle_hurt(delta: float) -> void:
 func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = false) -> void:
 	if state == State.DEAD or invulnerable > 0.0:
 		return
+	amount = maxf(1.0, amount - Game.defense())
 	health = maxf(0.0, health - amount)
 	Game.player_health = health
 	health_changed.emit(health, Game.player_max_health)
@@ -395,14 +399,20 @@ func _interact() -> void:
 	if not is_instance_valid(area):
 		return
 	facing = (area.global_position - global_position).normalized()
+	_action_anim = "interact"
+	_action_time = 0.28
+	_play("interact")
+	sprite.frame = 0
 	area.call("interact", self)
 	_update_animation()
 
 
-func swing_at(target: Vector2) -> void:
-	## Used by gathering interactions so chopping reads as an action.
+func swing_at(target: Vector2, anim: String = "chop") -> void:
+	## Used by farming and gathering interactions so the tool swing reads.
 	facing = (target - global_position).normalized()
-	_play("punch_heavy")
+	_action_anim = anim if sprite.sprite_frames.has_animation("%s_s" % anim) else "punch_heavy"
+	_action_time = 0.42
+	_play(_action_anim)
 	sprite.frame = 0
 	Audio.play_sfx("whiff", 0.1, 0.5)
 
@@ -422,11 +432,15 @@ func _update_animation() -> void:
 			anim = "death"
 		_:
 			anim = "idle"
+	if _action_time > 0.0 and state in [State.IDLE, State.MOVE] and _action_anim != "":
+		anim = _action_anim
 	_play(anim)
 
 
 func _play(anim: String) -> void:
 	var key := "%s_%s" % [anim, SpriteLibrary.dir_name(facing)]
+	if not sprite.sprite_frames.has_animation(key):
+		return
 	if sprite.animation != key:
 		sprite.play(key)
 

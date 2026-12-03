@@ -12,9 +12,11 @@ func _refresh() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	_content.add_child(head)
-	head.add_child(UITheme.label("Rank: %s" % Game.rank_name(), 8, UITheme.GOLD))
+	head.add_child(UITheme.label("Rank %s" % Game.rank_name(), 10, UITheme.GOLD))
 	var next := Game.next_rank_xp()
 	head.add_child(UITheme.label("Guild XP %d / %d" % [Game.guild_xp, next], 8, UITheme.MUTED))
+	if not bool(Game.flags.get("guild_joined", false)):
+		_add_row(_content, "Speak to Receptionist Lina to register.", UITheme.MUTED)
 
 	var box := _add_scroll()
 	_add_row(box, "Commissions", UITheme.GOLD)
@@ -29,13 +31,20 @@ func _refresh() -> void:
 		info.add_theme_constant_override("separation", 2)
 		row.add_child(info)
 		info.add_child(UITheme.label(String(c["title"]), 8, UITheme.INK))
-		info.add_child(UITheme.label("Slay %s  %d/%d   +%d c  +%d guild xp" % [
-			String(c["kind"]).capitalize(), int(c["killed"]), int(c["target"]),
-			int(c["coins"]), int(c["gxp"])], 8, UITheme.MUTED))
+		var goal := ""
+		if String(c.get("type", "hunt")) == "gather":
+			goal = "Collect %s  %d/%d" % [
+				ItemDB.display_name(String(c.get("item", ""))),
+				Game.commission_progress(c), Game.commission_target(c)]
+		else:
+			goal = "Slay %s  %d/%d" % [String(c.get("kind", "")).capitalize(),
+				Game.commission_progress(c), Game.commission_target(c)]
+		info.add_child(UITheme.label("%s   +%d c  +%d guild xp" % [
+			goal, int(c["coins"]), int(c["gxp"])], 8, UITheme.MUTED))
 		var active := String(c["id"]) == Game.active_commission_id
 		var btn := UITheme.button("Turn in" if active else "Accept", 72)
-		if active and int(c["killed"]) < int(c["target"]):
-			btn.text = "Hunting"
+		if active and not Game.commission_ready(c):
+			btn.text = "Collecting"
 			btn.disabled = true
 		elif not active and Game.active_commission_id != "":
 			btn.disabled = true
