@@ -61,6 +61,11 @@ func _audio_probe() -> void:
 		for i in 8:
 			Audio.play_sfx("ui_move", 0.0, 1.0)
 		Audio.play_sfx("coin", 0.0, 1.0))
+	await _measure("positional fire", func() -> void:
+		Audio.loop_positional("probe_fire", "campfire", Vector2(0, 0), 400.0, 0.0))
+	await _measure("footsteps", func() -> void:
+		for i in 12:
+			Audio.play_footstep(i % 3, 0.8))
 	await _measure("sustained stress", func() -> void:
 		_stress_burst())
 	# Proof the limiter is the thing holding the ceiling: bypass it and repeat
@@ -108,6 +113,8 @@ func _measure(label: String, setup: Callable) -> void:
 		await get_tree().process_frame
 		frames += 1
 		peak = maxf(peak, AudioServer.get_bus_peak_volume_left_db(0, 0))
-	print("PEAK %-22s %7.2f dBFS  voices=%d  buses music=%6.2f sfx=%6.2f amb=%6.2f ui=%6.2f" % [
-		label, peak, Audio.active_voices(), Audio.bus_peak_db("Music"),
-		Audio.bus_peak_db("SFX"), Audio.bus_peak_db("Ambience"), Audio.bus_peak_db("UI")])
+	print("PEAK %-22s %7.2f dBFS  voices=%d pos=%d music=%6.2f sfx=%6.2f amb=%6.2f ui=%6.2f combat=%6.2f weather=%6.2f steps=%6.2f" % [
+		label, peak, Audio.active_voices(), Audio.positional_count(), Audio.bus_peak_db("Music"),
+		Audio.bus_peak_db("SFX"), Audio.bus_peak_db("Ambience"), Audio.bus_peak_db("UI"),
+		Audio.bus_peak_db("Combat"), Audio.bus_peak_db("Weather"),
+		Audio.bus_peak_db("Footsteps")])

@@ -248,10 +248,14 @@ goods at turn-in; hunts track kills automatically.
 - Animated elements: four-frame swaying tree canopies, four-frame water tiles, drifting leaf
   particles in the forest, fireflies at night, rotating rain/fog/lightning, lantern and campfire
   point lights, soft character shadows, smoothed camera with trauma shake.
-- Audio: two exploration themes, a village theme and a boss theme; forest/village/rain ambience;
-  over 20 SFX for hits, tools, planting, crafting, fishing, coins, animals, UI and level-ups. All
-  assets are 44.1 kHz, routed through Music/SFX/Ambience/UI buses into a limited master, and
-  crossfaded between two voices; effects are throttled per sound so repeated hits cannot stack.
+- Audio: menu, prologue, forest, village, farming, market, guild, regional, dungeon and boss music;
+  layered forest/village/rain/weather ambience; over 40 SFX for hits, tools, planting, crafting,
+  fishing, coins, animals, UI and story beats. All 68 assets are 44.1 kHz and route through nine
+  buses (Master, Music, Ambience, SFX, Combat, Footsteps, Weather, UI, Cinematics), each with its
+  own trim, volume and mute; music and ambience crossfade between two voices and effects are
+  throttled per sound so repeated hits cannot stack. Footsteps follow the surface underfoot, the
+  plaza fire and pond are positional 2D emitters, and a Night mode compressor reduces dynamic range
+  for headphones or late play.
 
 ## 8. UX rules
 
@@ -261,8 +265,10 @@ goods at turn-in; hunts track kills automatically.
 - `E` always means "do the obvious thing here": talk, shop, craft, read the board, till, plant,
   water, harvest, chop, mine, gather.
 - Panels pause the world; `Esc` backs out one level at a time.
-- Settings offers Master, Music, Effects, Ambience and Interface volume, each with its own mute;
-  muting keeps the stored level so unmuting restores the player's choice.
+- Settings offers Master, Music, Effects, Environment, Combat, Footsteps, Weather, Interface and
+  Cinematics volume, each with its own mute, plus Mute All, Night mode and Reset; muting keeps the
+  stored level so unmuting restores the player's choice. The panel shows all nine categories at
+  once in two compact columns.
 - Failure is soft: the player respawns at the last checkpoint with health restored, keeps coins and
   inventory, and loses nothing except time.
 

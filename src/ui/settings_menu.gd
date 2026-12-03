@@ -3,10 +3,25 @@ extends CanvasLayer
 
 signal closed
 
+## key, panel label, Game volume property, Game mute property.
+const ROWS := [
+	["master", "Master", "master_volume", "master_muted"],
+	["music", "Music", "music_volume", "music_muted"],
+	["sfx", "Effects", "sfx_volume", "sfx_muted"],
+	["ambience", "Environment", "ambience_volume", "ambience_muted"],
+	["combat", "Combat", "combat_volume", "combat_muted"],
+	["footsteps", "Footsteps", "footsteps_volume", "footsteps_muted"],
+	["weather", "Weather", "weather_volume", "weather_muted"],
+	["ui", "Interface", "ui_volume", "ui_muted"],
+	["cinematics", "Cinematics", "cinematics_volume", "cinematics_muted"],
+]
+
 var _sliders: Dictionary = {}
 var _labels: Dictionary = {}
 var _mutes: Dictionary = {}
 var _fullscreen: CheckButton
+var _mute_all: CheckButton
+var _night: CheckButton
 
 
 func _ready() -> void:
@@ -27,24 +42,56 @@ func _build() -> void:
 	root.add_child(shade)
 
 	var panel := PanelContainer.new()
-	panel.position = Vector2(150, 26)
-	panel.custom_minimum_size = Vector2(340, 0)
+	panel.position = Vector2(146, 9)
+	panel.custom_minimum_size = Vector2(348, 0)
 	root.add_child(panel)
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 4)
 	panel.add_child(vbox)
 	var title := UITheme.label("SETTINGS", 16, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
-	_audio_row(vbox, "master", "Master", Game.master_volume, Game.master_muted)
-	_audio_row(vbox, "music", "Music", Game.music_volume, Game.music_muted)
-	_audio_row(vbox, "sfx", "Effects", Game.sfx_volume, Game.sfx_muted)
-	_audio_row(vbox, "ambience", "Ambience", Game.ambience_volume, Game.ambience_muted)
-	_audio_row(vbox, "ui", "Interface", Game.ui_volume, Game.ui_muted)
+	# Two compact columns keep all nine categories visible at 640x360 without
+	# scrolling; each cell is a label plus slider plus its own mute toggle.
+	var rows := GridContainer.new()
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 10)
+	rows.add_theme_constant_override("v_separation", 3)
+	vbox.add_child(rows)
+	for row: Array in ROWS:
+		_audio_row(rows, String(row[0]), String(row[1]), String(row[2]), String(row[3]))
+
+	var toggles := HBoxContainer.new()
+	toggles.add_theme_constant_override("separation", 6)
+	vbox.add_child(toggles)
+	_mute_all = CheckButton.new()
+	_mute_all.text = "Mute all"
+	_mute_all.add_theme_font_size_override("font_size", 8)
+	_mute_all.toggled.connect(func(on: bool) -> void:
+		Game.set_mute_all(on)
+		Audio.apply_volumes())
+	toggles.add_child(_mute_all)
+	_night = CheckButton.new()
+	_night.text = "Night mode"
+	_night.tooltip_text = "Reduced dynamic range for headphones or late-night play"
+	_night.add_theme_font_size_override("font_size", 8)
+	_night.toggled.connect(func(on: bool) -> void:
+		Game.night_mode = on
+		Audio.apply_volumes())
+	toggles.add_child(_night)
+	var reset := UITheme.button("Reset", 70)
+	reset.add_theme_font_size_override("font_size", 8)
+	reset.pressed.connect(func() -> void:
+		Game.reset_audio_defaults()
+		Audio.apply_volumes()
+		_sync_controls()
+		Audio.play_sfx("ui_confirm", 0.05, 0.6))
+	toggles.add_child(reset)
 
 	_fullscreen = CheckButton.new()
 	_fullscreen.text = "Fullscreen"
+	_fullscreen.add_theme_font_size_override("font_size", 8)
 	_fullscreen.toggled.connect(func(on: bool) -> void:
 		Game.fullscreen = on)
 	vbox.add_child(_fullscreen)
@@ -61,63 +108,75 @@ func _build() -> void:
 ## One row per bus: name + percentage, a slider, and an independent mute
 ## checkbox. Muting leaves the slider value untouched, so unmuting restores the
 ## player's chosen level instead of snapping to zero.
-func _audio_row(parent: VBoxContainer, key: String, title: String,
-		value: float, muted: bool) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	parent.add_child(row)
+func _audio_row(parent: GridContainer, key: String, title: String,
+		volume_property: String, mute_property: String) -> void:
+	var cell := VBoxContainer.new()
+	cell.add_theme_constant_override("separation", 0)
+	cell.custom_minimum_size = Vector2(158, 0)
+	parent.add_child(cell)
 	var label := UITheme.label("", 8, UITheme.INK)
-	label.custom_minimum_size = Vector2(116, 12)
-	row.add_child(label)
+	cell.add_child(label)
 	_labels[key] = label
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	cell.add_child(row)
 	var slider := HSlider.new()
 	slider.min_value = 0
 	slider.max_value = 100
 	slider.step = 5
-	slider.custom_minimum_size = Vector2(120, 12)
+	slider.custom_minimum_size = Vector2(112, 12)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(func(v: float) -> void:
-		var property := key + "_volume"
-		Game.set(property, clampf(v / 100.0, 0.0, 1.0))
-		_sync_label(key, title)
-		Audio.apply_volumes())
+		Game.set(volume_property, clampf(v / 100.0, 0.0, 1.0))
+		Game.set(mute_property, false)
+		Audio.apply_volumes()
+		_sync_row(key, title, volume_property, mute_property))
 	row.add_child(slider)
 	_sliders[key] = slider
 	var mute := CheckButton.new()
 	mute.text = ""
-	mute.custom_minimum_size = Vector2(24, 12)
+	mute.custom_minimum_size = Vector2(20, 12)
 	mute.tooltip_text = "Mute %s" % title
-	mute.button_pressed = muted
 	mute.toggled.connect(func(on: bool) -> void:
-		Game.set(key + "_muted", on)
-		Audio.apply_volumes())
+		Game.set(mute_property, on)
+		Audio.apply_volumes()
+		_sync_row(key, title, volume_property, mute_property)
+		_sync_mute_all())
 	row.add_child(mute)
 	_mutes[key] = mute
-	_sync_label(key, title)
+	_sync_row(key, title, volume_property, mute_property)
 
 
-func _sync_label(key: String, title: String) -> void:
-	var value: float = float(Game.get(key + "_volume"))
-	var muted: bool = bool(Game.get(key + "_muted"))
+func _sync_row(key: String, title: String, volume_property: String,
+		mute_property: String) -> void:
+	var value: float = float(Game.get(volume_property))
+	var muted: bool = bool(Game.get(mute_property))
 	var label: Label = _labels.get(key)
 	if label == null:
 		return
-	label.text = "%s %d%%%s" % [title, int(round(value * 100.0)), "  (muted)" if muted else ""]
-	var tone := UITheme.MUTED if muted else UITheme.INK
-	label.add_theme_color_override("font_color", tone)
+	label.text = "%s %d%%%s" % [title, int(round(value * 100.0)),
+		"  (muted)" if muted else ""]
+	label.add_theme_color_override("font_color", UITheme.MUTED if muted else UITheme.INK)
+
+
+func _sync_mute_all() -> void:
+	if _mute_all == null:
+		return
+	_mute_all.set_pressed_no_signal(Game.master_muted)
 
 
 func _sync_controls() -> void:
-	for key: String in _sliders:
+	for row: Array in ROWS:
+		var key := String(row[0])
+		var volume_property := String(row[2])
+		var mute_property := String(row[3])
 		var slider: HSlider = _sliders[key]
-		slider.set_value_no_signal(round(float(Game.get(key + "_volume")) * 100.0))
+		slider.set_value_no_signal(round(float(Game.get(volume_property)) * 100.0))
 		var mute: CheckButton = _mutes[key]
-		mute.set_pressed_no_signal(bool(Game.get(key + "_muted")))
-	_sync_label("master", "Master")
-	_sync_label("music", "Music")
-	_sync_label("sfx", "Effects")
-	_sync_label("ambience", "Ambience")
-	_sync_label("ui", "Interface")
+		mute.set_pressed_no_signal(bool(Game.get(mute_property)))
+		_sync_row(key, String(row[1]), volume_property, mute_property)
+	_mute_all.set_pressed_no_signal(Game.master_muted)
+	_night.set_pressed_no_signal(Game.night_mode)
 	_fullscreen.set_pressed_no_signal(Game.fullscreen)
 
 

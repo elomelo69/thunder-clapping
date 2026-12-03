@@ -1,6 +1,18 @@
 {
   "rate": 44100,
   "files": {
+    "amb/campfire.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 15.0,
+      "peak_db": -6.02,
+      "rms_db": -20.87,
+      "clipped": 0,
+      "dc": 0.0001,
+      "seam": 0.0,
+      "dip_db": 2.82
+    },
     "amb/city.wav": {
       "rate": 44100,
       "bits": 16,
@@ -10,7 +22,7 @@
       "rms_db": -22.43,
       "clipped": 0,
       "dc": -0.00052,
-      "seam": 0.00763,
+      "seam": 0.0,
       "dip_db": 4.0
     },
     "amb/forest.wav": {
@@ -19,11 +31,11 @@
       "channels": 1,
       "seconds": 27.2,
       "peak_db": -6.02,
-      "rms_db": -25.37,
+      "rms_db": -24.87,
       "clipped": 0,
-      "dc": 3e-05,
-      "seam": 0.02274,
-      "dip_db": 9.33
+      "dc": -4e-05,
+      "seam": 0.0,
+      "dip_db": 9.2
     },
     "amb/rain.wav": {
       "rate": 44100,
@@ -31,11 +43,11 @@
       "channels": 1,
       "seconds": 23.4,
       "peak_db": -9.37,
-      "rms_db": -20.5,
+      "rms_db": -20.54,
       "clipped": 0,
-      "dc": -0.0,
-      "seam": 0.0257,
-      "dip_db": 3.37
+      "dc": 0.0,
+      "seam": 0.0,
+      "dip_db": 3.28
     },
     "amb/swamp.wav": {
       "rate": 44100,
@@ -45,8 +57,8 @@
       "peak_db": -6.02,
       "rms_db": -23.17,
       "clipped": 0,
-      "dc": 0.00061,
-      "seam": 0.00104,
+      "dc": 0.00062,
+      "seam": 0.0,
       "dip_db": 11.42
     },
     "amb/village.wav": {
@@ -55,11 +67,23 @@
       "channels": 1,
       "seconds": 23.3,
       "peak_db": -7.54,
-      "rms_db": -21.02,
+      "rms_db": -20.59,
       "clipped": 0,
-      "dc": -0.00055,
-      "seam": 0.03018,
-      "dip_db": 2.54
+      "dc": -0.00043,
+      "seam": 0.0,
+      "dip_db": 2.73
+    },
+    "amb/water.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 13.0,
+      "peak_db": -8.4,
+      "rms_db": -21.75,
+      "clipped": 0,
+      "dc": 0.00052,
+      "seam": 0.0,
+      "dip_db": 2.88
     },
     "amb/wind.wav": {
       "rate": 44100,
@@ -70,7 +94,7 @@
       "rms_db": -22.69,
       "clipped": 0,
       "dc": -0.0,
-      "seam": 0.00729,
+      "seam": 0.0,
       "dip_db": 13.56
     },
     "music/boss.wav": {
@@ -79,11 +103,11 @@
       "channels": 1,
       "seconds": 22.277,
       "peak_db": -2.85,
-      "rms_db": -18.98,
+      "rms_db": -18.9,
       "clipped": 0,
-      "dc": 0.00439,
-      "seam": 0.00821,
-      "dip_db": 9.37
+      "dc": 0.00441,
+      "seam": 0.0,
+      "dip_db": 9.36
     },
     "music/city.wav": {
       "rate": 44100,
@@ -94,7 +118,7 @@
       "rms_db": -22.48,
       "clipped": 0,
       "dc": 0.00186,
-      "seam": 0.00085,
+      "seam": 0.0,
       "dip_db": 18.35
     },
     "music/ember.wav": {
@@ -106,7 +130,7 @@
       "rms_db": -21.57,
       "clipped": 0,
       "dc": 0.00196,
-      "seam": 0.00027,
+      "seam": 0.0,
       "dip_db": 11.22
     },
     "music/explore.wav": {
@@ -118,8 +142,8 @@
       "rms_db": -22.67,
       "clipped": 0,
       "dc": 0.00159,
-      "seam": 0.00378,
-      "dip_db": 9.5
+      "seam": 0.0,
+      "dip_db": 9.52
     },
     "music/frost.wav": {
       "rate": 44100,
@@ -129,8 +153,8 @@
       "peak_db": -4.15,
       "rms_db": -20.32,
       "clipped": 0,
-      "dc": 0.00075,
-      "seam": 0.00095,
+      "dc": 0.00074,
+      "seam": 0.0,
       "dip_db": 11.73
     },
     "music/ruins.wav": {
@@ -142,7 +166,7 @@
       "rms_db": -20.69,
       "clipped": 0,
       "dc": 0.00045,
-      "seam": 0.00122,
+      "seam": 0.0,
       "dip_db": 10.22
     },
     "music/storm.wav": {
@@ -153,8 +177,8 @@
       "peak_db": -4.44,
       "rms_db": -17.92,
       "clipped": 0,
-      "dc": 0.0001,
-      "seam": 0.00339,
+      "dc": 9e-05,
+      "seam": 0.0,
       "dip_db": 9.07
     },
     "music/swamp.wav": {
@@ -165,8 +189,8 @@
       "peak_db": -4.15,
       "rms_db": -19.08,
       "clipped": 0,
-      "dc": 0.00072,
-      "seam": 0.01019,
+      "dc": 0.00073,
+      "seam": 0.0,
       "dip_db": 12.58
     },
     "music/village.wav": {
@@ -178,7 +202,7 @@
       "rms_db": -20.49,
       "clipped": 0,
       "dc": 0.00048,
-      "seam": 0.00577,
+      "seam": 0.0,
       "dip_db": 14.96
     },
     "sfx/alert.wav": {
@@ -334,6 +358,258 @@
       "rms_db": -24.94,
       "clipped": 0,
       "dc": 0.00153,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_dirt_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.147,
+      "peak_db": -8.4,
+      "rms_db": -25.71,
+      "clipped": 0,
+      "dc": 0.00238,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_dirt_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.16,
+      "peak_db": -8.4,
+      "rms_db": -25.94,
+      "clipped": 0,
+      "dc": 0.00223,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_dirt_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.173,
+      "peak_db": -8.4,
+      "rms_db": -25.51,
+      "clipped": 0,
+      "dc": 0.00216,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_grass_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.129,
+      "peak_db": -10.46,
+      "rms_db": -27.44,
+      "clipped": 0,
+      "dc": 0.00133,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_grass_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.14,
+      "peak_db": -10.46,
+      "rms_db": -27.1,
+      "clipped": 0,
+      "dc": 0.00122,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_grass_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.151,
+      "peak_db": -10.46,
+      "rms_db": -27.49,
+      "clipped": 0,
+      "dc": 0.00101,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_sand_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.156,
+      "peak_db": -11.06,
+      "rms_db": -27.8,
+      "clipped": 0,
+      "dc": 0.00112,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_sand_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.17,
+      "peak_db": -11.06,
+      "rms_db": -28.1,
+      "clipped": 0,
+      "dc": 0.00092,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_sand_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.184,
+      "peak_db": -11.06,
+      "rms_db": -29.12,
+      "clipped": 0,
+      "dc": 0.00061,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_snow_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.166,
+      "peak_db": -9.37,
+      "rms_db": -26.01,
+      "clipped": 0,
+      "dc": 0.00234,
+      "seam": 3e-05,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_snow_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.18,
+      "peak_db": -9.37,
+      "rms_db": -26.56,
+      "clipped": 0,
+      "dc": 0.0019,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_snow_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.194,
+      "peak_db": -9.37,
+      "rms_db": -26.69,
+      "clipped": 0,
+      "dc": 0.00154,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_stone_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.092,
+      "peak_db": -9.37,
+      "rms_db": -26.06,
+      "clipped": 0,
+      "dc": 0.00123,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_stone_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.1,
+      "peak_db": -9.37,
+      "rms_db": -25.55,
+      "clipped": 0,
+      "dc": 0.00118,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_stone_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.108,
+      "peak_db": -9.37,
+      "rms_db": -24.37,
+      "clipped": 0,
+      "dc": 0.0014,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_wet_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.202,
+      "peak_db": -10.46,
+      "rms_db": -26.52,
+      "clipped": 0,
+      "dc": 0.00075,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_wet_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.22,
+      "peak_db": -10.46,
+      "rms_db": -25.9,
+      "clipped": 0,
+      "dc": 0.00082,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_wet_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.238,
+      "peak_db": -10.46,
+      "rms_db": -27.1,
+      "clipped": 0,
+      "dc": 0.0006,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_wood_0.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.11,
+      "peak_db": -9.9,
+      "rms_db": -25.74,
+      "clipped": 0,
+      "dc": 0.00119,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_wood_1.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.12,
+      "peak_db": -9.9,
+      "rms_db": -25.92,
+      "clipped": 0,
+      "dc": 0.00101,
+      "seam": 0.0,
+      "dip_db": 0.0
+    },
+    "sfx/footstep_wood_2.wav": {
+      "rate": 44100,
+      "bits": 16,
+      "channels": 1,
+      "seconds": 0.13,
+      "peak_db": -9.9,
+      "rms_db": -26.39,
+      "clipped": 0,
+      "dc": 0.00091,
       "seam": 0.0,
       "dip_db": 0.0
     },

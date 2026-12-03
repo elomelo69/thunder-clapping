@@ -202,6 +202,26 @@ adventure direction only.
       writes `assets/audio/audio_stats.json` for the suite. Branch `phase-8/audio-quality`;
       `main` untouched.
 
+## Phase 7.1 — complete audio engine reconstruction (done)
+
+- [x] Nine-bus mixer: Master, Music, Ambience, SFX, Combat, Footsteps, Weather, UI and
+      Cinematics, each with its own trim and independent volume/mute; a Night-mode compressor and a
+      hard limiter at −1 dBFS sit on Master.
+- [x] Category routing by sound name (combat, weather, footsteps, interface, cinematics), a
+      dedicated footstep pool, two crossfade voices for music/ambience, music priority for
+      cinematic and boss cues, and scene cleanup so old one-shots cannot ring into a new scene.
+- [x] Surface footsteps (grass, dirt, stone, wood, wet, snow, sand, three variants each), positional
+      campfire and pond loops with distance attenuation, and a softer band-limited village fire bed.
+- [x] Loop seams measured at 0.0000 after the de-clicked `loopify()`; all 68 assets regenerated at
+      44.1 kHz and imported as PCM. Windowed stress peaks at −2.24 dBFS raw, −3.41 with the limiter,
+      against +0.72 dBFS before the repair.
+- [x] Settings panel rebuilt in two columns with nine categories, Mute All, Night mode, Reset,
+      fullscreen and Back; old settings files migrate their ambience key and keep every saved value.
+- [x] Development diagnostics overlay (`--audio-diag` / F10) with live peaks, pools, transition
+      state and per-category previews, plus the non-interactive `--audio-probe`.
+- [x] 2,244 automated checks (392 audio), screenshot refreshed, `AUDIO_SYSTEM.md` added. Branch
+      `phase-7.1/audio-overhaul`; `main` untouched.
+
 ## Next — deepening the life sim
 
 1. **Villager routines.** Relationships and gifts now exist, but only the three guild adventurers

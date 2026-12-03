@@ -32,6 +32,7 @@ var _old_objective := ""
 
 
 func _ready() -> void:
+	Audio.clear_scene_audio()
 	dungeon_id = Game.dungeon_id
 	if dungeon_id == "" or not QuestDB.DUNGEONS.has(dungeon_id):
 		dungeon_id = "whispering_cave"

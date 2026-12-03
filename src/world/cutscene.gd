@@ -184,6 +184,10 @@ func finish() -> void:
 	if not _active:
 		return
 	_active = false
+	if _skipped:
+		# Skipping must not leave the cinematic heartbeat ringing over gameplay.
+		Audio.stop_bus_sounds("Cinematics")
+	Audio.release_music_priority()
 	_skipped = false
 	visible = false
 	_panel.modulate.a = 0.0
@@ -248,7 +252,7 @@ func _play_beat(beat: Dictionary) -> void:
 		"wait":
 			await _wait(float(beat.get("time", 0.8)))
 		"sfx":
-			Audio.play_sfx(String(beat.get("name", "ui_confirm")), 0.03, 0.9)
+			Audio.play_sfx(String(beat.get("name", "ui_confirm")), 0.03, 0.9, "Cinematics")
 		"shake":
 			_shake(float(beat.get("strength", 6.0)), float(beat.get("time", 0.6)))
 		"camera":
@@ -260,10 +264,10 @@ func _play_beat(beat: Dictionary) -> void:
 			if weather != null and is_instance_valid(weather):
 				weather.set_weather(String(beat.get("value", "clear")))
 		"music":
-			Audio.play_music(String(beat.get("name", "explore")), 1.2)
+			Audio.play_music(String(beat.get("name", "explore")), 1.2, 1)
 		"power":
 			Game.unlock_power(String(beat.get("id", "")))
-			Audio.play_sfx("spark", 0.03, 0.9)
+			Audio.play_sfx("spark", 0.03, 0.9, "Cinematics")
 		"heal":
 			Game.player_health = Game.player_max_health
 		"chapter":
@@ -367,10 +371,10 @@ func _camera(zoom: float, offset: Vector2, time: float) -> void:
 
 
 func _heartbeat(seconds: float) -> void:
-	Audio.play_music("storm", 0.6)
+	Audio.play_music("storm", 0.6, 1)
 	var elapsed := 0.0
 	while elapsed < seconds and not _skipped:
-		Audio.play_sfx("heartbeat", 0.0, 0.8)
+		Audio.play_sfx("heartbeat", 0.0, 0.8, "Cinematics")
 		_shiver(1.4)
 		await _wait(1.1)
 		elapsed += 1.1

@@ -36,6 +36,7 @@ var _shot_done := false
 func _ready() -> void:
 	add_to_group("world")
 	Game.run_active = true
+	Audio.clear_scene_audio()
 	# A command-line hint lets the screenshot and smoke-test tooling open a
 	# specific region without changing the save.
 	for arg: String in OS.get_cmdline_user_args():

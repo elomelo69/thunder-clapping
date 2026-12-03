@@ -56,12 +56,18 @@ var _chapter_scene_busy := false
 func _ready() -> void:
 	add_to_group("world")
 	Game.run_active = true
+	Audio.clear_scene_audio()
 	builder = WorldBuilder.new()
 	builder.build(ground, overlay_layer, entities)
 	_spawn_player()
 	_create_ui()
 	_spawn_npcs()
 	_create_stations()
+	# Localized loops: the plaza fire and the pond only speak when the player is
+	# close, instead of being mixed into the global village bed.
+	Audio.loop_positional("campfire", "campfire", builder.tile_pos(35.0, 34.0), 210.0, -6.0)
+	Audio.loop_positional("pond", "water", builder.anchors.get("pond_reeds", Vector2.ZERO),
+		200.0, -9.0)
 	_create_gathering_spots()
 	_create_animal_pens()
 	_create_triggers()

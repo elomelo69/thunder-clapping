@@ -759,7 +759,95 @@ gusts, not a fade).
   QOA removal) but the final judgement of how the new crackle and the limiter sound needs a human
   listening pass.
 
-## 16. Repository state
+## 16. Phase 7.1 — complete audio engine reconstruction
+
+### From four buses to a category mixer
+
+Phase 8 stopped the clipping, but a single effects bus could not separate combat hits from
+footsteps or weather, and one footstep sample set played on every surface. The mixer now creates
+nine buses — Master, Music, Ambience, SFX, Combat, Footsteps, Weather, UI and Cinematics — each
+sending to Master with its own static trim (Music −4, Ambience −9, SFX −3, Combat −6.5, Footsteps
+−9, Weather −9, UI −6, Cinematics −3 dB). Master carries a compressor that is bypassed unless Night
+mode is on, then a hard limiter at −1 dBFS.
+
+`bus_for_sound()` owns the mapping: `ui_*` → UI, `footstep_*` → Footsteps, `cine_*` → Cinematics,
+a combat list (`hit_flesh`, `whiff`, `dodge`, `boss_*`, `spark`, …) → Combat, weather names →
+Weather, everything else → SFX. The one-shot pool of ten switches `p.bus` per shot, so a combat hit
+follows the Combat slider while a door creak follows SFX. A separate four-voice footstep pool and a
+four-voice UI pool keep those categories from starving critical combat audio.
+
+### Music and transitions
+
+Two music voices crossfade; the outgoing voice is stopped only after the fade finishes and the
+previous tween is killed before a new transition starts. `play_music` now takes a priority: a
+cutscene or boss theme cannot be replaced by a village theme requested a frame later, and
+`release_music_priority()` hands control back on finish. Requesting the already-playing track is a
+no-op. Ambience uses the same two-voice pattern.
+
+### Cleanup, positional audio and footsteps
+
+`clear_scene_audio()` runs when a world, region or dungeon starts: effect, interface, footstep and
+positional voices from the previous scene are stopped, while music and ambience crossfade. Six
+`AudioStreamPlayer2D` voices provide idempotent looping emitters; the plaza campfire (210 px) and
+the pond (200 px) use them today, with attenuation 1.2 and a bounded pool so dense scenes cannot
+spawn unlimited 2D players.
+
+Footsteps are chosen from the region and weather (`grass`, `wet`, `snow`, `stone`), with three
+synthesized variants per surface and a fallback to the original three samples when a surface has no
+assets. The movement timer only runs in free movement, so steps cannot play while dialogue locks
+the player.
+
+### Assets and loop quality
+
+All 68 WAVs were regenerated at 44.1 kHz: seven surface footstep sets (3 variants each), a
+positional campfire bed and a pond/stream bed, on top of the Phase 8 material. `loopify()` now
+crossfades the tail into the head and then applies a 4 ms de-click notch at both splice sides; the
+worst loop seam fell from 0.208 (rain) to **0.0000** across every music and ambience file. The
+village fire keeps the Phase 8 band-limited ember treatment, with a separate insect-free campfire
+bed for positional use.
+
+### Settings and diagnostics
+
+Settings grew to nine category volumes plus per-bus mutes, a true Mute All (master mute, so
+per-bus choices survive), Night mode (compressor enabled on Master) and Reset. The panel is two
+compact columns so all nine categories fit 640×360 without scrolling. Older files are migrated:
+`audio/environment` falls back to `audio/ambience`, and `save_settings` writes both keys as a
+mirror. Every value that existed before this phase is preserved.
+
+The diagnostics overlay (`--audio-diag` or F10 in a debug build) reports driver, mix rate, buses,
+current music/ambience, transition state, active/positional voices, pool use, per-bus peak and
+mute/level state, and offers six category previews plus isolation. A release export never creates
+it.
+
+### Bugs found and fixed while verifying
+
+- The settings panel's first draft used a scrolling single column; nine rows overflowed the
+  360 px viewport and cut the Weather row in half. It was rebuilt as two columns.
+- The diagnostics overlay spawned visible in debug builds and covered the settings capture. It now
+  starts hidden unless `--audio-diag` is passed.
+- `clear_positional()` alone left one-shot effects and footsteps playing across a scene change;
+  the new `clear_scene_audio()` stops those pools too.
+- A surface-footstep draft used `+=` on a shorter buffer and crashed the generator; it now places
+  the splash at an offset. The wet splash also had to be band-limited to avoid the crunchy
+  full-band click the original fire bed suffered from.
+- Cutscene skips left the cinematic heartbeat running; `finish()` now stops Cinematics voices when
+  the scene was skipped and releases music priority.
+
+### Verification
+
+- **2,244 checks, 0 failures** (was 2,090): 392 audio checks, including the nine-bus graph and
+  sends, limiter/compressor configuration, per-category routing, pool bounds and routing, music
+  priority, scene cleanup, mute isolation, Night mode toggling, positional pool/attenuation,
+  missing-file handling, surface fallbacks, the two-column settings panel, new settings
+  round-trips, legacy ambience migration, diagnostics summary fields and the 68-file manifest.
+- Windowed probe at shipped defaults: village −27.06, storm −10.96, combat −4.79, boss −3.41,
+  farming+UI −3.62, positional fire −18.21, footsteps −17.47, sustained stress −4.56 dBFS; the raw
+  (limiter-bypassed) boss pile-up is −2.24 dBFS, so no scenario clips. Peak voices stay ≤ 7.
+- Clean import, headless boot, windowed boot, settings capture and probe all exit 0 without script
+  errors.
+- Not verified: a human listening pass. The checklist lives in `AUDIO_SYSTEM.md`.
+
+## 17. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

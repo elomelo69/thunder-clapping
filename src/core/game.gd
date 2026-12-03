@@ -30,6 +30,10 @@ const DEFAULT_MUSIC_VOLUME := 0.35
 const DEFAULT_SFX_VOLUME := 0.5
 const DEFAULT_AMBIENCE_VOLUME := 0.7
 const DEFAULT_UI_VOLUME := 0.8
+const DEFAULT_COMBAT_VOLUME := 0.8
+const DEFAULT_FOOTSTEPS_VOLUME := 0.6
+const DEFAULT_WEATHER_VOLUME := 0.8
+const DEFAULT_CINEMATICS_VOLUME := 0.9
 const XP_STEP := 45
 
 ## Five attributes, one skill point per level. They are deliberately modest
@@ -92,11 +96,22 @@ var music_volume: float = DEFAULT_MUSIC_VOLUME
 var sfx_volume: float = DEFAULT_SFX_VOLUME
 var ambience_volume: float = DEFAULT_AMBIENCE_VOLUME
 var ui_volume: float = DEFAULT_UI_VOLUME
+var combat_volume: float = DEFAULT_COMBAT_VOLUME
+var footsteps_volume: float = DEFAULT_FOOTSTEPS_VOLUME
+var weather_volume: float = DEFAULT_WEATHER_VOLUME
+var cinematics_volume: float = DEFAULT_CINEMATICS_VOLUME
 var master_muted: bool = false
 var music_muted: bool = false
 var sfx_muted: bool = false
 var ambience_muted: bool = false
 var ui_muted: bool = false
+var combat_muted: bool = false
+var footsteps_muted: bool = false
+var weather_muted: bool = false
+var cinematics_muted: bool = false
+## Reduced dynamic range: a gentle compressor before the limiter, for headphones
+## and late-night play. Off by default so the soundtrack keeps its dynamics.
+var night_mode: bool = false
 var fullscreen: bool = false
 
 var run_active: bool = false
@@ -2303,14 +2318,30 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	master_volume = clampf(float(cfg.get_value("audio", "master", master_volume)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("audio", "music", music_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
-	ambience_volume = clampf(float(cfg.get_value("audio", "ambience", ambience_volume)),
-		0.0, 1.0)
+	# "environment" is the Phase 7.1 name; older files only have "ambience".
+	var environment: float = float(cfg.get_value("audio", "environment",
+		cfg.get_value("audio", "ambience", ambience_volume)))
+	ambience_volume = clampf(environment, 0.0, 1.0)
 	ui_volume = clampf(float(cfg.get_value("audio", "ui", ui_volume)), 0.0, 1.0)
+	combat_volume = clampf(float(cfg.get_value("audio", "combat", combat_volume)),
+		0.0, 1.0)
+	footsteps_volume = clampf(float(cfg.get_value("audio", "footsteps", footsteps_volume)),
+		0.0, 1.0)
+	weather_volume = clampf(float(cfg.get_value("audio", "weather", weather_volume)),
+		0.0, 1.0)
+	cinematics_volume = clampf(float(cfg.get_value("audio", "cinematics", cinematics_volume)),
+		0.0, 1.0)
 	master_muted = bool(cfg.get_value("audio", "master_muted", master_muted))
 	music_muted = bool(cfg.get_value("audio", "music_muted", music_muted))
 	sfx_muted = bool(cfg.get_value("audio", "sfx_muted", sfx_muted))
-	ambience_muted = bool(cfg.get_value("audio", "ambience_muted", ambience_muted))
+	ambience_muted = bool(cfg.get_value("audio", "environment_muted",
+		cfg.get_value("audio", "ambience_muted", ambience_muted)))
 	ui_muted = bool(cfg.get_value("audio", "ui_muted", ui_muted))
+	combat_muted = bool(cfg.get_value("audio", "combat_muted", combat_muted))
+	footsteps_muted = bool(cfg.get_value("audio", "footsteps_muted", footsteps_muted))
+	weather_muted = bool(cfg.get_value("audio", "weather_muted", weather_muted))
+	cinematics_muted = bool(cfg.get_value("audio", "cinematics_muted", cinematics_muted))
+	night_mode = bool(cfg.get_value("audio", "night_mode", night_mode))
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 
 
@@ -2319,16 +2350,63 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
-	cfg.set_value("audio", "ambience", ambience_volume)
+	cfg.set_value("audio", "environment", ambience_volume)
+	cfg.set_value("audio", "ambience", ambience_volume)  # legacy mirror
 	cfg.set_value("audio", "ui", ui_volume)
+	cfg.set_value("audio", "combat", combat_volume)
+	cfg.set_value("audio", "footsteps", footsteps_volume)
+	cfg.set_value("audio", "weather", weather_volume)
+	cfg.set_value("audio", "cinematics", cinematics_volume)
 	cfg.set_value("audio", "master_muted", master_muted)
 	cfg.set_value("audio", "music_muted", music_muted)
 	cfg.set_value("audio", "sfx_muted", sfx_muted)
-	cfg.set_value("audio", "ambience_muted", ambience_muted)
+	cfg.set_value("audio", "environment_muted", ambience_muted)
+	cfg.set_value("audio", "ambience_muted", ambience_muted)  # legacy mirror
 	cfg.set_value("audio", "ui_muted", ui_muted)
+	cfg.set_value("audio", "combat_muted", combat_muted)
+	cfg.set_value("audio", "footsteps_muted", footsteps_muted)
+	cfg.set_value("audio", "weather_muted", weather_muted)
+	cfg.set_value("audio", "cinematics_muted", cinematics_muted)
+	cfg.set_value("audio", "night_mode", night_mode)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.save(path)
 	_apply_settings()
+
+
+## Restores the shipped audio levels without touching video settings or saves.
+func reset_audio_defaults() -> void:
+	master_volume = DEFAULT_MASTER_VOLUME
+	music_volume = DEFAULT_MUSIC_VOLUME
+	sfx_volume = DEFAULT_SFX_VOLUME
+	ambience_volume = DEFAULT_AMBIENCE_VOLUME
+	ui_volume = DEFAULT_UI_VOLUME
+	combat_volume = DEFAULT_COMBAT_VOLUME
+	footsteps_volume = DEFAULT_FOOTSTEPS_VOLUME
+	weather_volume = DEFAULT_WEATHER_VOLUME
+	cinematics_volume = DEFAULT_CINEMATICS_VOLUME
+	master_muted = false
+	music_muted = false
+	sfx_muted = false
+	ambience_muted = false
+	ui_muted = false
+	combat_muted = false
+	footsteps_muted = false
+	weather_muted = false
+	cinematics_muted = false
+	night_mode = false
+	settings_changed.emit()
+
+
+## Mute All uses the master mute, so every per-bus choice is remembered and
+## comes back untouched when the player unmutes.
+func set_mute_all(muted: bool) -> void:
+	master_muted = muted
+	settings_changed.emit()
+
+
+func any_muted() -> bool:
+	return master_muted or music_muted or sfx_muted or ambience_muted or ui_muted \
+		or combat_muted or footsteps_muted or weather_muted or cinematics_muted
 
 
 func _apply_settings() -> void:

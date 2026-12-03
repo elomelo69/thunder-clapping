@@ -71,6 +71,11 @@ any modifications in this file before committing.
   was rebuilt from band-limited ember ticks. The files are imported as uncompressed PCM rather than
   QOA. `tools/audio_audit.py` measures rate, peak, RMS, clipping, DC offset, loop seam and loop dip
   and writes `assets/audio/audio_stats.json`. No samples, packs or AI services were used.
+- Phase 7.1 adds 21 surface-footstep WAVs (grass, dirt, stone, wood, wet, snow and sand, three
+  variants each), a positional campfire bed and a pond/stream bed, all from the same synthesizers
+  (`tools/gen_audio.py`). Footsteps combine filtered noise bursts with a short resonant body per
+  material; campfire and water reuse the ember/wash recipes without insects and with loop-safe
+  splicing. Nothing external was downloaded.
 
 ## Redistribution
 

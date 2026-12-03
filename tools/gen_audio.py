@@ -112,6 +112,13 @@ def loopify(x, fade=0.6):
     w = np.linspace(0.0, 1.0, f)
     x = x[:-f]
     x[:f] = head * w + tail * (1.0 - w)
+    # Impulsive beds (rain droplets) can still leave a one-sample step at the
+    # splice. A 4 ms de-click notch at both sides removes it without the audible
+    # 0.6 s dip that the old fade-out produced.
+    m = min(int(0.004 * SR), len(x) // 4)
+    if m > 1:
+        x[:m] *= np.linspace(0.0, 1.0, m)
+        x[-m:] *= np.linspace(1.0, 0.0, m)
     return x
 
 
@@ -209,6 +216,67 @@ def sfx_footstep(i):
     t = t_arr(d)
     x += np.sin(2 * np.pi * (90 + i * 12) * t) * env(len(t), 0.002, 0.03, 0, 0.06, 0.1) * 0.3
     return norm(x, 0.35)
+
+
+## Surface footsteps. Each surface is a short filtered noise body plus a small
+## resonant thump, so grass is soft, stone is a click, snow is a crunch and
+## shallow water splashes. Variants change the seed and the weight slightly.
+SURFACES = {
+    "grass": {"lo": 0.30, "dur": 0.14, "body": (95, 0.18), "amp": 0.30},
+    "dirt": {"lo": 0.20, "dur": 0.16, "body": (82, 0.30), "amp": 0.38},
+    "stone": {"lo": 0.55, "dur": 0.10, "body": (150, 0.22), "amp": 0.34},
+    "wood": {"lo": 0.42, "dur": 0.12, "body": (180, 0.35), "amp": 0.32},
+    "wet": {"lo": 0.62, "dur": 0.22, "body": (70, 0.12), "amp": 0.30},
+    "snow": {"lo": 0.12, "dur": 0.18, "body": (62, 0.10), "amp": 0.34},
+    "sand": {"lo": 0.18, "dur": 0.17, "body": (78, 0.12), "amp": 0.28},
+}
+
+
+def sfx_footstep_surface(surface, variant):
+    spec = SURFACES.get(surface, SURFACES["grass"])
+    d = spec["dur"] * (0.92 + 0.08 * variant)
+    x = bandpass_noise(d, float(spec["lo"]), 0.5)
+    x *= env(len(x), 0.002, d * 0.35, 0, d * 0.5, 0.18)
+    t = t_arr(d)
+    freq, body = spec["body"]
+    x += np.sin(2 * np.pi * freq * t) * env(len(t), 0.001, 0.03, 0, 0.08, 0.1) * body
+    if surface == "wet":
+        splash = bandpass_noise(0.06, 0.75, 0.16) * env(int(0.06 * SR), 0.001, 0.02, 0, 0.03, 0.1)
+        place(x, splash, 0.012, 1.0)
+    if surface == "snow":
+        x = fast_lowpass(x, 0.16)
+    return norm(x, float(spec["amp"]))
+
+
+def amb_campfire(dur=16.0):
+    """Local fire bed for positional use: the village fire without insects."""
+    t = t_arr(dur)
+    bed = fast_lowpass(noise(dur, 0.5), 0.05) * 0.25
+    rumble = lowpass(noise(dur, 0.2), 0.002) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.12 * t))
+    x = bed + rumble * 0.35
+    for _ in range(70):
+        st = RNG.uniform(0, dur - 0.2)
+        n = int(RNG.uniform(0.012, 0.04) * SR)
+        c = RNG.uniform(-1, 1, n)
+        c = fast_lowpass(c, 0.35) - fast_lowpass(c, 0.12)
+        c *= env(n, 0.002, 0.02, 0, 0.012, 0.2)
+        place(x, c, st, RNG.uniform(0.03, 0.09))
+    return norm(loopify(x, 1.0), 0.5)
+
+
+def amb_water(dur=14.0):
+    """Pond/stream bed: filtered wash plus small bubble chirps."""
+    t = t_arr(dur)
+    x = fast_lowpass(noise(dur, 0.6), 0.18) * 0.7
+    x += fast_lowpass(noise(dur, 0.3), 0.04) * 0.5
+    for _ in range(38):
+        st = RNG.uniform(0, dur - 0.3)
+        n = int(RNG.uniform(0.04, 0.11) * SR)
+        tt = np.arange(n) / SR
+        f = RNG.uniform(380, 900)
+        b = np.sin(2 * np.pi * f * tt) * env(n, 0.005, 0.03, 0, 0.04, 0.1)
+        place(x, b, st, RNG.uniform(0.03, 0.09))
+    return norm(loopify(x, 1.0), 0.38)
 
 
 def sfx_thunder():
@@ -593,10 +661,16 @@ def main():
     write_wav("coin.wav", sfx_coin())
     write_wav("cluck.wav", sfx_cluck())
     write_wav("moo.wav", sfx_moo())
+    for surface in SURFACES:
+        for variant in range(3):
+            write_wav(f"footstep_{surface}_{variant}.wav",
+                      sfx_footstep_surface(surface, variant))
     print("ambience...")
     write_wav("rain.wav", sfx_rain_loop(), "amb")
     write_wav("forest.wav", sfx_amb_forest(), "amb")
     write_wav("village.wav", sfx_amb_village(), "amb")
+    write_wav("campfire.wav", amb_campfire(), "amb")
+    write_wav("water.wav", amb_water(), "amb")
     print("music...")
     write_wav("explore.wav", music_explore(), "music")
     write_wav("boss.wav", music_boss(), "music")

@@ -224,7 +224,7 @@ func _footsteps(delta: float, speed: float, running: bool = false) -> void:
 	_footstep -= delta
 	if _footstep <= 0.0:
 		_footstep = 0.34 if not running else 0.24
-		Audio.play_sfx("footstep_%d" % randi_range(0, 2), 0.12, 0.5)
+		Audio.play_footstep(randi_range(0, 2), 0.5)
 		if running:
 			CombatFX.effect(get_parent(), global_position + Vector2(0, -2), "dust")
 
