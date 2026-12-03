@@ -64,6 +64,8 @@ func build(ground_layer: TileMapLayer, overlay_layer: TileMapLayer, entity_root:
 	_build_borders()
 	_place_landmarks()
 	_build_farm()
+	_decorate_village()
+	_decorate_pond()
 	_scatter_vegetation()
 	_block_spawn_clearings()
 
@@ -139,9 +141,20 @@ func _paint_paths() -> void:
 		var p := Vector2(24, 35).lerp(Vector2(19, 44), t)
 		_stamp_disc(p.x, p.y, 1.25, DIRT)
 		path_cells[_idx(int(p.x), int(p.y))] = 1
+	# A light second pass roughens the road edges once every path exists.
+	_worn_edges(0.26, 0.12, 0.1)
+	# Paved forecourt and processional way up to the guild steps. Stamped last
+	# so the laid stone stays solid instead of eroding into scattered mounds.
+	_stamp_disc(34.5, 26.6, 3.6, STONE)
+	_stamp_disc(34.5, 27.8, 2.4, STONE)
+	for i in 11:
+		var t2 := i / 10.0
+		var q := Vector2(28.5, 32.5).lerp(Vector2(34.5, 27.6), t2)
+		_stamp_disc(q.x, q.y, 1.9, STONE)
+		path_cells[_idx(int(q.x), int(q.y))] = 1
 
 
-func _worn_edges() -> void:
+func _worn_edges(p_high: float = 0.4, p_low: float = 0.2, p_diag: float = 0.18) -> void:
 	# break up straight tile boundaries so paths read as worn earth
 	for y in range(1, H - 1):
 		for x in range(1, W - 1):
@@ -156,9 +169,19 @@ func _worn_edges() -> void:
 					if terrain[_idx(x + dx, y + dy)] == GRASS \
 							or terrain[_idx(x + dx, y + dy)] == FOREST:
 						grass_neighbours += 1
-			if grass_neighbours >= 2 and rng.randf() < 0.42:
+			# A corner-only check erodes the harsh 90-degree steps where a path
+			# meets the field; without it the road reads as pasted rectangles.
+			var diagonal := false
+			for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+				if in_bounds(x + d.x, y + d.y) \
+						and terrain[_idx(x + d.x, y + d.y)] in [GRASS, FOREST]:
+					diagonal = true
+					break
+			if grass_neighbours >= 2 and rng.randf() < p_high:
 				terrain[idx] = GRASS
-			elif grass_neighbours >= 1 and rng.randf() < 0.16:
+			elif grass_neighbours >= 1 and rng.randf() < p_low:
+				terrain[idx] = GRASS
+			elif diagonal and rng.randf() < p_diag:
 				terrain[idx] = GRASS
 
 
@@ -376,7 +399,7 @@ func _place_landmarks() -> void:
 	anchors["board"] = tile_pos(25, 36) + Vector2(0, -18)
 	add_prop("workbench", 21, 39)
 	anchors["workbench"] = tile_pos(21, 39) + Vector2(0, -10)
-	add_prop("well", 27, 33)
+	add_prop("well", 25.6, 32.6)
 	add_prop("campfire", 35, 34)
 	add_prop("banner", 31, 22)
 	add_prop("banner", 38, 23)
@@ -394,6 +417,62 @@ func _place_landmarks() -> void:
 	anchors["player_house"] = tile_pos(25, 35)
 	if guild != null:
 		guild.name = "GuildHall"
+
+
+func _decorate_village() -> void:
+	# Seating and planters make the plaza somewhere people linger.
+	add_prop("bench", 26, 31, 0, false)
+	add_prop("bench", 32, 37, 0, false)
+	add_prop("bench", 37, 27, 0, false)
+	add_prop("flowerbox", 21, 34, 0, false)
+	add_prop("flowerbox", 31, 40, 0, false)
+	add_prop("flowerbox", 39, 30, 0, false)
+	add_prop("wood_stack", 17, 38)
+	add_prop("wood_stack", 34, 41)
+	add_prop("crate", 30, 33)
+	add_prop("crate", 30.8, 33.2, 0, false)
+	add_prop("barrel", 32, 34)
+	add_prop("barrel", 23, 37)
+	add_prop("sign", 43, 31, 0, false)
+	add_prop("sign", 22, 30, 0, false)
+	# Lantern posts follow the roads so the village has a lit spine at night.
+	for spot: Vector2 in [
+		Vector2(23, 33), Vector2(31, 32.2), Vector2(37, 33.6), Vector2(36, 30),
+		Vector2(24, 29), Vector2(38, 38), Vector2(43, 33.2), Vector2(49, 34.4),
+		Vector2(55, 37), Vector2(61, 40.6), Vector2(29, 27.4),
+	]:
+		add_prop("lantern", spot.x, spot.y)
+	# Post-and-rail fences frame the plaza without walling the player in.
+	for i in 5:
+		add_prop("fence", 20 + i * 2.2, 41.4, 0, false)
+		add_prop("fence", 36 + i * 2.2, 21.4, 0, false)
+	for i in 3:
+		add_prop("fence", 17.4, 30 + i * 2.2, 0, false)
+		add_prop("fence", 40.4, 34 + i * 2.2, 0, false)
+	add_prop("gate", 13, 42, 0, false)
+	# Market goods spill onto the ground between the stalls.
+	add_prop("barrel", 27, 37, 0, false)
+	add_prop("crate", 25, 36.6, 0, false)
+	add_prop("barrel", 26.2, 37.4, 0, false)
+
+
+func _decorate_pond() -> void:
+	# Reeds, rocks and lily pads soften the shoreline.
+	for spot: Vector2 in [
+		Vector2(53, 19), Vector2(54, 16), Vector2(63, 18), Vector2(64, 21),
+		Vector2(55, 24), Vector2(61, 25), Vector2(57, 15), Vector2(66, 23),
+	]:
+		add_prop("fern", spot.x, spot.y, 1, false)
+	for spot: Vector2 in [
+		Vector2(52, 21), Vector2(65, 20), Vector2(56, 25), Vector2(63, 26),
+	]:
+		add_prop("rock_small", spot.x, spot.y, 0, false)
+	for spot: Vector2 in [
+		Vector2(56, 19), Vector2(61, 21), Vector2(59, 23), Vector2(53, 17),
+	]:
+		add_prop("flowers", spot.x, spot.y, 0, false)
+	add_prop("bush", 51, 25, 2)
+	add_prop("bush", 66, 16, 0)
 
 
 func _build_farm() -> void:
@@ -423,6 +502,9 @@ func _scatter_vegetation() -> void:
 			var in_guild_yard := x >= 28 and x <= 41 and y >= 16 and y <= 27
 			var in_farm := x >= 12 and x <= 22 and y >= 43 and y <= 48
 			var near_start := Vector2(x, y).distance_to(Vector2(69, 45)) < 4.5
+			# Keep the pond shore open so the water reads instead of vanishing
+			# behind a wall of canopies.
+			var near_pond := Vector2(x, y).distance_to(Vector2(58, 19)) < 7.0
 			var roll := rng.randf()
 			if in_village or in_guild_yard or in_farm or near_start:
 				if terrain[idx] == DIRT or terrain[idx] == STONE:
@@ -437,7 +519,7 @@ func _scatter_vegetation() -> void:
 					add_prop("fern", x, y, rng.randi_range(0, 3), false)
 				continue
 			if terrain[idx] == FOREST:
-				if roll < 0.13:
+				if roll < 0.13 and not near_pond:
 					_add_tree(x, y)
 				elif roll < 0.32:
 					add_prop("bush", x, y, rng.randi_range(0, 3))

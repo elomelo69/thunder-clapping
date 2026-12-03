@@ -396,7 +396,7 @@ func _raid_cleared() -> void:
 	])
 	Game.flags["guild_unlocked"] = true
 	Game.set_objective("Visit the Adventurers' Guild north of the plaza.")
-	player.controllable = true
+	_release_movement()
 	CombatFX.toast_banner(hud, "GUILD UNLOCKED")
 
 
@@ -436,7 +436,7 @@ func _talk_to(id: String) -> void:
 				"When I grow up I want to hit monsters like you do.",
 				"...but also farm. Farming is safer.",
 			])
-	player.controllable = true
+	_release_movement()
 
 
 func _talukdar_lines() -> Array:
@@ -478,9 +478,8 @@ func _guildmaster() -> void:
 			"You held the east road alone. Lina at the desk will register you.",
 			"Ranks run F to S. Start at F. Earn the rest.",
 		])
-		player.controllable = true
+		_release_movement()
 		return
-	player.controllable = true
 	_open_guild()
 
 
@@ -490,7 +489,7 @@ func _receptionist() -> void:
 			"Registration opens after a trial. The guild has to see you fight.",
 			"Help around the village. Trouble always finds a harvest.",
 		])
-		player.controllable = true
+		_release_movement()
 		return
 	if not bool(Game.flags.get("guild_joined", false)):
 		await dialogue.run("Receptionist Lina", [
@@ -504,10 +503,8 @@ func _receptionist() -> void:
 		Game.set_objective("Accept a commission at the guild.")
 		Audio.play_sfx("ui_confirm", 0.05, 0.9)
 		CombatFX.toast_banner(hud, "GUILD MEMBER - RANK F")
-		player.controllable = true
 		_open_guild()
 		return
-	player.controllable = true
 	_open_guild()
 
 
@@ -536,8 +533,29 @@ func _open_notice() -> void:
 	notice.open()
 
 
-func _on_panel_closed() -> void:
+func _any_panel_open() -> bool:
+	for panel in [shop, craft, guild, notice, inventory, pause_menu, game_over]:
+		if panel != null and is_instance_valid(panel) and (panel as Node).is_inside_tree() \
+				and (panel as CanvasLayer).visible:
+			return true
+	return false
+
+
+func _dialogue_open() -> bool:
+	return dialogue != null and is_instance_valid(dialogue) and dialogue._active
+
+
+func _release_movement() -> void:
+	## Only hand control back when nothing is holding the player still.
+	## Dialogue handlers used to unlock after opening a panel, which let the
+	## player walk around behind an open guild board.
+	if _intro_running or _any_panel_open() or _dialogue_open():
+		return
 	player.controllable = true
+
+
+func _on_panel_closed() -> void:
+	_release_movement()
 
 
 # -------------------------------------------------------------------- boss
@@ -698,28 +716,44 @@ func _create_ambient() -> void:
 	_ambient.add_child(_fireflies)
 
 
+# Hand-picked keyframes for a full Ashmara day: blue hour, warm sunrise,
+# neutral noon, amber sunset and a purple dusk into deep night.
+const SKY_KEYS: Array = [
+	[0.0, Color(0.30, 0.35, 0.58)],
+	[4.2, Color(0.31, 0.36, 0.6)],
+	[5.6, Color(0.52, 0.53, 0.68)],
+	[6.4, Color(0.98, 0.72, 0.58)],
+	[8.0, Color(1.0, 0.96, 0.9)],
+	[12.0, Color(1.0, 0.99, 0.96)],
+	[16.4, Color(1.0, 0.96, 0.87)],
+	[18.2, Color(0.99, 0.73, 0.55)],
+	[19.6, Color(0.7, 0.55, 0.66)],
+	[21.0, Color(0.4, 0.44, 0.66)],
+	[24.0, Color(0.3, 0.35, 0.58)],
+]
+
+
+func _sky_color(hour: float) -> Color:
+	for i in SKY_KEYS.size() - 1:
+		var a: Array = SKY_KEYS[i]
+		var b: Array = SKY_KEYS[i + 1]
+		var ha := float(a[0])
+		var hb := float(b[0])
+		if hour >= ha and hour <= hb:
+			var t := (hour - ha) / maxf(0.001, hb - ha)
+			return (a[1] as Color).lerp(b[1] as Color, t)
+	return SKY_KEYS[0][1] as Color
+
+
 func _update_environment(delta: float) -> void:
 	var h := Game.time_of_day / 60.0
-	var night := Color(0.38, 0.42, 0.66)
-	var dawn := Color(0.88, 0.72, 0.68)
-	var day := Color(1.0, 0.99, 0.95)
-	var col: Color
-	if h < 4.5:
-		col = night
-	elif h < 6.5:
-		col = night.lerp(dawn, (h - 4.5) / 2.0)
-	elif h < 8.0:
-		col = dawn.lerp(day, (h - 6.5) / 1.5)
-	elif h < 17.5:
-		col = day
-	elif h < 19.5:
-		col = day.lerp(dawn, (h - 17.5) / 2.0)
-	elif h < 21.0:
-		col = dawn.lerp(night, (h - 19.5) / 1.5)
-	else:
-		col = night
-	if Game.weather == "rain" or Game.weather == "storm":
-		col = col.lerp(Color(0.6, 0.68, 0.82), 0.35)
+	var col := _sky_color(h)
+	if Game.weather == "rain":
+		col = col.lerp(Color(0.6, 0.67, 0.76), 0.4)
+	elif Game.weather == "storm":
+		col = col.lerp(Color(0.44, 0.5, 0.62), 0.55)
+	elif Game.weather == "fog":
+		col = col.lerp(Color(0.8, 0.82, 0.82), 0.24)
 	_lightning = maxf(0.0, _lightning - delta * 3.5)
 	_env_color = _env_color.lerp(col, clampf(delta * 1.2, 0.0, 1.0))
 	canvas_mod.color = _env_color.lightened(minf(0.85, _lightning))

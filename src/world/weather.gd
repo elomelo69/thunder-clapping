@@ -6,6 +6,7 @@ extends Node2D
 signal lightning
 
 var rain: CPUParticles2D
+var splash: CPUParticles2D
 var _fog: Array[Sprite2D] = []
 var _player: Node2D
 var _bolt_timer := 6.0
@@ -36,6 +37,26 @@ func _ready() -> void:
 	rain.z_index = 25
 	add_child(rain)
 
+	# Splashes on the ground sell the weight of the rain under the player.
+	splash = CPUParticles2D.new()
+	splash.name = "Splash"
+	splash.amount = 34
+	splash.lifetime = 0.55
+	splash.preprocess = 0.5
+	splash.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	splash.emission_rect_extents = Vector2(320, 140)
+	splash.direction = Vector2(0, -1)
+	splash.spread = 35.0
+	splash.gravity = Vector2(0, 180)
+	splash.initial_velocity_min = 14.0
+	splash.initial_velocity_max = 46.0
+	splash.scale_amount_min = 0.7
+	splash.scale_amount_max = 1.3
+	splash.texture = load("res://assets/art/fx/splash.png")
+	splash.emitting = false
+	splash.z_index = 3
+	add_child(splash)
+
 	for i in 5:
 		var fog := Sprite2D.new()
 		fog.texture = load("res://assets/art/fx/fog.png")
@@ -55,10 +76,13 @@ func set_weather(kind: String) -> void:
 	_current = kind
 	Game.weather = kind
 	rain.emitting = kind == "rain" or kind == "storm"
+	splash.emitting = rain.emitting
 	if kind == "storm":
 		rain.amount = 420
+		splash.amount = 44
 	elif kind == "rain":
 		rain.amount = 300
+		splash.amount = 30
 	_bolt_timer = _rng.randf_range(2.5, 6.0)
 
 
@@ -73,6 +97,8 @@ func _process(delta: float) -> void:
 	global_position = _player.global_position
 	rain.position = Vector2(0, -210)
 	rain.emitting = _current == "rain" or _current == "storm"
+	splash.emitting = rain.emitting
+	splash.position = Vector2(0, 70)
 	for i in _fog.size():
 		var fog := _fog[i]
 		fog.position.x += (6.0 + i * 1.7) * delta
