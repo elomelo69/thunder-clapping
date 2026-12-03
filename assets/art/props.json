@@ -868,5 +868,175 @@
       0.5,
       0.5
     ]
+  },
+  "waystone": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      48,
+      70
+    ],
+    "origin": [
+      24,
+      66
+    ],
+    "collision": [
+      26,
+      12,
+      0,
+      -6
+    ],
+    "occluder": true,
+    "light": [
+      0.58,
+      0.82,
+      1.0,
+      0.75
+    ]
+  },
+  "snow_tree": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      78,
+      108
+    ],
+    "origin": [
+      39,
+      104
+    ],
+    "collision": [
+      18,
+      10,
+      0,
+      -5
+    ],
+    "occluder": true
+  },
+  "ice_spire": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      44,
+      60
+    ],
+    "origin": [
+      22,
+      56
+    ],
+    "collision": [
+      18,
+      10,
+      0,
+      -5
+    ],
+    "occluder": true
+  },
+  "swamp_reed": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      40,
+      48
+    ],
+    "origin": [
+      20,
+      46
+    ],
+    "collision": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "occluder": false
+  },
+  "dead_tree": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      92,
+      112
+    ],
+    "origin": [
+      46,
+      108
+    ],
+    "collision": [
+      18,
+      12,
+      0,
+      -6
+    ],
+    "occluder": true
+  },
+  "ember_rock": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      58,
+      42
+    ],
+    "origin": [
+      29,
+      38
+    ],
+    "collision": [
+      40,
+      14,
+      0,
+      -7
+    ],
+    "occluder": false,
+    "light": [
+      1.0,
+      0.6,
+      0.32,
+      0.7
+    ]
+  },
+  "ruin_column": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      44,
+      100
+    ],
+    "origin": [
+      22,
+      96
+    ],
+    "collision": [
+      22,
+      12,
+      0,
+      -6
+    ],
+    "occluder": true
+  },
+  "city_gate": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      132,
+      108
+    ],
+    "origin": [
+      66,
+      104
+    ],
+    "collision": [
+      124,
+      22,
+      0,
+      -11
+    ],
+    "occluder": true,
+    "light": [
+      0.96,
+      0.84,
+      0.6,
+      0.45
+    ]
   }
 }

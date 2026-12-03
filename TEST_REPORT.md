@@ -18,10 +18,10 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run after the Phase 6 guild, quest and RPG progression pass:
+Latest run after the Phase 7 world, storyline and immersion pass:
 
 ```
-checks: 1227   failures: 0
+checks: 1833   failures: 0
   state        21
   content     245
   assets        9
@@ -36,6 +36,7 @@ checks: 1227   failures: 0
   combat_input 14
   phase5      171
   phase6      552
+  phase7      591
   world        38
 RESULT: PASS
 ```
@@ -65,9 +66,40 @@ quitting so stopped playbacks are released deterministically.
 | Combat input | 14 | real `Input.action_press` paths: pressing J starts a light attack, the first swing opens the combo window, a second press chains to step two, holding L raises the guard, a fresh guard parries and negates damage, releasing L drops it, an equipped bow fires an ArrowProjectile from attack input, Gorehorn starts in phase one and real damage drives phases two and three while the telegraph remains present |
 | Phase 5 | 171 | nine crops, seasons and season wrapping, growth modifiers for season/compost/irrigation/storm/greenhouse, quality grades and prices, locked→tilled→planted→watered→fertilized→harvested plot loop, rain watering, node tiers and regeneration, pickaxe/herb/fishing gates and catches, crafting level gates, firewood/flour/ingot/bread/stew and steel sword crafts, failed crafts consuming nothing, batched crafts, market stock and price moves, atomic buys/sells, ledger income/expense/reset, two daily orders and one-delivery rule, restock at midnight, house tiers/storage/deposit/withdraw/overflow, field purchase, coop/barn, chicken/cow/goat feeding and production, collection, and the farming-to-market economic cycle |
 | Phase 6 | 552 | all seven rank definitions and their renown/quest/level/gear thresholds, eligibility, exam issue/progress/completion/abandon and death reset, every quest definition and objective type, main-quest prerequisites, three-active limit, accept/cancel/turn-in, daily and weekly board rotation and midnight rollover, hidden quests and secrets, emergency defense accept/kill/turn-in, achievements and titles with bonuses, five regional reputation tracks, all dungeon definitions, seeded layout connectivity and a reachable exit, rank gating, chest loot (common/rare and no double-loot), trap damage and cooldown, miniboss spawn, completion rewards and day-based respawn, save round-trip for every new field, legacy saves without Phase 6 fields, rejection of bad rank/quest/stat payloads, a 32-day farming economy stress run for inflation and negative stacks, guild hall construction/panel/interaction, and dungeon scene construction |
+| Phase 7 | 591 | seven chapters and exact titles, beat dictionaries, three powers (unlock order, cost, cooldown, radius, kind, damage ceiling), seven regions (names, blurbs, music, ambience, weather, waystones, levels, connections, monsters in `Enemy.TYPES`, gatherables), region gates (real regions and chapters/ranks), twelve lore entries and three inscriptions, four festivals, six relationship profiles (likes are real items, lines for all four tiers) and Talukdar's mentor flag; chapter advancement is one-way and pays once; powers start locked, cast, cool down in game minutes, expire, need stamina, and never out-scale a weapon; regions start closed with a reason, open by chapter, pay discovery once, unlock a waystone and allow travel through a consumed destination; lore pays once and counts only inscriptions; greetings are once per day, gifts consume items and double liked ones, points cap at 100, tiers and discounts match the tables, and the mentor bonus grows; festival dates and their renown/crop-price/gift bonuses apply; a save round-trip keeps every Phase 7 field and a corrupted payload clamps, drops or resets each one; a cutscene finishes, locks control, skips immediately and restores control |
 | World | 38 | 28 plots (14 locked without the expansion), player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, the cave mouth/ruin arch/barrow gate/shrine/reeds anchors, three scheduled adventurer NPCs and the rival, camera limits, five-raider raid wave, receptionist spawn, ambient layer, kitchen/forge stations, four fishing spots, coop/barn pens, home door, shop/notice/craft/inventory/guild/home panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
 
 Total: 1,227.
+
+### Phase 7 regression additions
+
+`_test_phase7` covers the campaign, world, powers, relationships, festivals, save compatibility and
+the cutscene player. Highlights:
+
+- catalogue: seven chapters with the brief's exact titles, sub-titles, blurbs and objectives, and
+  non-empty beat lists whose entries are dictionaries with a kind; three powers ordered by chapter
+  with stamina, long cooldowns, radii and a damage ceiling; seven regions with music, ambience,
+  weather, waystone, level, connections, known monsters and gatherables (the capital is exempt from
+  wilderness spawns); gates naming real regions and real chapter/rank values; lore, inscription and
+  festival tables; six relationship profiles with real liked items and four tiers of lines.
+- chapter state: a new run starts at 1, chapter 1 cannot be re-entered, advancing pays coins and
+  XP once, backwards advancement is refused and rewards do not duplicate; the objective follows.
+- powers: locked powers report `locked`, chapter unlocks arrive in order, a cast reports kind,
+  damage and cost, the cooldown blocks a second cast and expires when in-game time advances, low
+  stamina reports `stamina`, and spark's damage stays under 20.
+- regions: gates start closed with a readable reason, open at chapter 6, and fast travel then needs
+  discovery and a waystone; discovery pays once, unlocks the waystone, and the pending destination
+  is consumed/cleared; the capital still demands a rank; unknown regions are refused.
+- lore and relationships: reading twice does not double-pay, books do not count as inscriptions,
+  greetings count once per day, gifts consume the item and double liked ones, points cap at 100,
+  thresholds map to the four tiers, the mentor bonus grows, and Rafi's confidant discount is 90%.
+- festivals: spring 3, autumn 4 and winter 1 resolve to the right festivals; the vigil adds 25%
+  renown, the harvest bell adds 25% to crop sell prices, and first snow adds +10 to a plain gift.
+- save compatibility: a full Phase 7 round-trip; then a payload with chapter 999, a string in the
+  abilities list, a number for relationships, unknown lore/region ids, `current_region = 12` and an
+  unknown power is loaded and every field is clamped, dropped or reset to a safe default.
+- cutscene: a two-beat scene finishes and returns control; a running scene locks control, `skip()`
+  ends it on the next frame, hides the overlay and returns control.
 
 ### Phase 6 regression additions
 
@@ -227,6 +259,12 @@ stages, chickens/cow/goat, storage and a day's ledger) so the interfaces show re
 - Guild hall scene windowed with `--shot` and `--shot-hall` — exit 0, both captures produced.
 - Dungeon scene windowed with `--shot` — exit 0, capture produced (the exit-time ObjectDB warning
   seen in this capture run is the known audio-stream teardown, not a gameplay error).
+- Phase 7 headless boot (`res://src/main.tscn --quit-after 200`) — exit 0, no parse or script errors.
+- Phase 7 region scene headless in all five regions (`res://src/world/region.tscn --quit-after 150
+  --region=<id>`) — exit 0 for mistwood, frostveil, emberfall, forgotten_ruins and stormhold.
+- Phase 7 windowed captures: prologue chapter card, village with the campaign HUD, world map, story
+  journal and five regions — all produced. Map and journal runs print the known canvas-RID teardown
+  warning from quitting while a panel is open; the captures themselves saved correctly.
 - Windowed graceful quit probe with active music, ambience and SFX — no leaked instances.
 
 ## Manual / visual verification
@@ -259,10 +297,29 @@ Phase 6 frames captured and inspected:
     objective. The first capture put the camera outside the room and stacked chamber toasts, so
     the framing and toast suppression were fixed before the final shot.
 
+Phase 7 frames captured and inspected:
+
+13. **Prologue:** the rain-soaked city street with the CHAPTER I card, skip hint and pixel rain.
+14. **Campaign HUD:** Ashmara with the chapter/region line and storm-power status; the first capture
+    showed the wallet clipped at the right edge, so it was anchored to the top-right and retaken.
+15. **Mistwood / Frostveil / Emberfall / Ruins / Stormhold:** reeds and drowned trees; snow pines,
+    ice spires and falling snow; ash drift and heated stone; columns and rubble; banner-lined city
+    streets. Snow was made heavier and faster after the first Frostveil shot showed none on screen.
+16. **World map:** charted and uncharted rows, levels, gate status and Travel buttons; long blurbs
+    initially stretched the panel past the viewport and now wrap.
+17. **Journal:** chapters with locked/current states, the current objective and the power section;
+    the same wrapping fix was applied.
+
 ## Not covered
 
 The following were **not** executed and are not claimed as working:
 
+- A hand-played chapter 1–7 campaign: chapter triggers, gates and rewards are asserted
+  programmatically, but nobody walked the story from the prologue to the capital.
+- Watching the cinematics play in motion. Finishing, locking, skipping and restoring control are
+  asserted; the look of the transitions was judged from still captures only.
+- Region pacing and combat balance in the new biomes, the Storm Sight reveal in practice, and
+  whether the rune puzzle reads clearly without the quest text.
 - A full input-driven playthrough. Combo presses, parry timing, bow shots and boss phase transitions
   are now tested with real `Input` actions, but the intro, raid, boss introduction/defeat beats and
   the game-over/respawn flow were not played start to finish by hand.
@@ -305,4 +362,13 @@ godot --path . res://src/world/world.tscn -- --guild             # Phase 6 captu
 godot --path . res://src/world/guild_hall.tscn -- --shot
 godot --path . res://src/world/guild_hall.tscn -- --shot-hall
 godot --path . res://src/world/dungeon.tscn -- --shot
+godot --path . res://src/ui/prologue.tscn -- --shot              # Phase 7 captures
+godot --path . res://src/world/world.tscn -- --shot --campaign
+godot --path . res://src/world/world.tscn -- --shot --map
+godot --path . res://src/world/world.tscn -- --shot --journal
+godot --path . res://src/world/region.tscn -- --shot --region=mistwood
+godot --path . res://src/world/region.tscn -- --shot --region=frostveil
+godot --path . res://src/world/region.tscn -- --shot --region=emberfall
+godot --path . res://src/world/region.tscn -- --shot --region=forgotten_ruins
+godot --path . res://src/world/region.tscn -- --shot --region=stormhold
 ```

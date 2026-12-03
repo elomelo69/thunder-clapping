@@ -7,6 +7,7 @@ signal lightning
 
 var rain: CPUParticles2D
 var splash: CPUParticles2D
+var snow: CPUParticles2D
 var _fog: Array[Sprite2D] = []
 var _player: Node2D
 var _bolt_timer := 6.0
@@ -57,6 +58,31 @@ func _ready() -> void:
 	splash.z_index = 3
 	add_child(splash)
 
+	# Snow is its own emitter: slow, drifting and additive, so Frostveil reads
+	# as cold rather than as white rain.
+	snow = CPUParticles2D.new()
+	snow.name = "Snow"
+	snow.amount = 240
+	snow.lifetime = 6.0
+	snow.preprocess = 3.0
+	snow.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	snow.emission_rect_extents = Vector2(400, 8)
+	snow.direction = Vector2(0.3, 1.0)
+	snow.spread = 10.0
+	snow.gravity = Vector2(0, 70)
+	snow.initial_velocity_min = 40.0
+	snow.initial_velocity_max = 70.0
+	snow.damping_min = 2.0
+	snow.damping_max = 6.0
+	snow.angular_velocity_min = -40.0
+	snow.angular_velocity_max = 40.0
+	snow.scale_amount_min = 0.7
+	snow.scale_amount_max = 1.6
+	snow.texture = load("res://assets/art/fx/snow.png")
+	snow.emitting = false
+	snow.z_index = 26
+	add_child(snow)
+
 	for i in 5:
 		var fog := Sprite2D.new()
 		fog.texture = load("res://assets/art/fx/fog.png")
@@ -77,7 +103,11 @@ func set_weather(kind: String) -> void:
 	Game.weather = kind
 	rain.emitting = kind == "rain" or kind == "storm"
 	splash.emitting = rain.emitting
-	if kind == "storm":
+	snow.emitting = kind == "snow"
+	if kind == "snow":
+		rain.amount = 0
+		splash.amount = 0
+	elif kind == "storm":
 		rain.amount = 420
 		splash.amount = 44
 	elif kind == "rain":
@@ -95,6 +125,8 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player") as Node2D
 		return
 	global_position = _player.global_position
+	snow.emitting = _current == "snow"
+	snow.position = Vector2(0, -200)
 	rain.position = Vector2(0, -210)
 	rain.emitting = _current == "rain" or _current == "storm"
 	splash.emitting = rain.emitting
@@ -110,6 +142,8 @@ func _process(delta: float) -> void:
 		fog_target = 0.12
 	if _current == "storm":
 		fog_target = 0.07
+	if _current == "snow":
+		fog_target = 0.09
 	for fog in _fog:
 		fog.modulate.a = lerpf(fog.modulate.a, fog_target, delta * 0.8)
 	if _current == "storm" and not Game.is_night():

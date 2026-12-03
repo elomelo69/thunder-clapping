@@ -160,18 +160,39 @@ adventure direction only.
 - [x] 1,227 automated checks passing (552 Phase 6 checks), four new gameplay captures, all reports
       updated. Branch `phase-6/guild-adventure`; `main` untouched.
 
+## Phase 7 — World expansion, isekai storyline and immersion (done)
+
+- [x] Cinematic prologue rebuilt: street night, unemployment and begging, the lightning strike,
+      thunder/heartbeat blackout and the forest awakening, with portraits, letterboxing, fades,
+      Ken Burns drift, struck-flash and full skip support.
+- [x] Seven-chapter campaign with exact brief titles, milestone triggers, one-way advancement and
+      one-time rewards, plus a journal that never shows an unreached chapter.
+- [x] Five new playable regions and the capital, each with its own terrain recipe, tint, props,
+      monsters, gatherables, weather, music and ambience, all built from one region scene.
+- [x] World map with discovery, regional gates (chapter and rank), waystones and fast travel;
+      hidden hollows, a three-rune puzzle, and books/journals/inscriptions to collect.
+- [x] Living villagers: six relationship profiles, four trust levels, daily greetings, gifts with
+      liked-item bonuses, level-specific lines, Talukdar's mentor bonus, Rafi's discount and four
+      seasonal festivals with real bonuses.
+- [x] Lightning powers unlocked by story milestones (spark, sight, dash), balanced by stamina,
+      long cooldowns and modest scaling against weapons.
+- [x] Presentation: portraits and expressions, chapter cards, camera fades/shake/flash, snow and
+      ash weather, region music/ambience and a skippable cinematic player that restores input.
+- [x] 1,827 automated checks passing (585 Phase 7 checks), nine new gameplay captures, all reports
+      updated. Branch `phase-7/world-story`; `main` untouched.
+
 ## Next — deepening the life sim
 
-1. **NPC affinity and gifts.** The three guild adventurers already walk daily routes; add affinity
-   points, a gifts tab, and small perks (seed discount, free potion, an extra contract slot) for
-   every villager, not only the rival ladder.
+1. **Villager routines.** Relationships and gifts now exist, but only the three guild adventurers
+   walk a daily route. Give every villager working hours and a sleep schedule inside a home they
+   actually enter.
 2. **Artisan production.** A preserves jar and a cheese press that turn surplus crops and milk into
    higher-value goods with their own ageing timers, giving the late-game farm a second production
    chain.
-3. **Seasonal festivals.** A market fair at the end of each season with a crop-quality contest, a
-   rotating vendor and a one-day price bonus, built on the existing daily order board.
-4. **Guild hall upgrades.** Paid quarters, a training dummy that previews weapon reach, and a
-   trophy wall that displays the equipped title and cleared dungeon seals.
+3. **Festival games.** The four festivals currently grant a bonus and a banner; add the Harvest Bell
+   crop contest and an Ember Night fire-lighting game on the plaza.
+4. **Bespoke interiors.** Stormhold has streets and a gate; add a tavern, a guild branch and a
+   market interior so the capital is explorable rather than a hub screen.
 
 ## Next — combat and adventure content
 
@@ -185,6 +206,8 @@ adventure direction only.
    raises wraiths, using the existing rail-free phase hooks and dungeon spawner.
 9. **Escort and defense variety.** Escort carts that can be damaged, and siege nights with a gate
    to defend rather than only a kill count.
+10. **Region-specific dungeons.** The five new regions share the existing dungeon layouts; add one
+    dungeon family per biome (drowned causeway, ice chasm, ash vent) with their own hazards.
 
 ## Next — presentation and platform
 

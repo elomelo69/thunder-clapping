@@ -47,6 +47,10 @@ var _story_bosses: Dictionary = {}
 var _defense_wave: Array[Enemy] = []
 var _defense_active := false
 var _adventurers: Array[Npc] = []
+var world_map: WorldMap
+var journal: StoryJournal
+var cutscene: Cutscene
+var _chapter_scene_busy := false
 
 
 func _ready() -> void:
@@ -139,6 +143,15 @@ func _create_ui() -> void:
 	home = HomePanel.new()
 	add_child(home)
 
+	world_map = WorldMap.new()
+	add_child(world_map)
+	world_map.closed.connect(_on_panel_closed)
+	journal = StoryJournal.new()
+	add_child(journal)
+	journal.closed.connect(_on_panel_closed)
+	cutscene = Cutscene.new()
+	add_child(cutscene)
+
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
 	pause_menu.save_requested.connect(_save_game)
@@ -218,6 +231,18 @@ func _create_stations() -> void:
 		"Examine the old shrine", _examine_shrine)
 	_add_station(builder.anchors.get("pond_reeds", Vector2.ZERO),
 		"Search the moonlit reeds", _examine_pond)
+	# Phase 7 road gates. The story chapter decides which roads are open; the
+	# reason is always shown instead of a silent refusal.
+	_add_station(builder.tile_pos(46.5, 34.5), "Road east: Mistwood Swamp",
+		func() -> void: _enter_region("mistwood"))
+	_add_station(builder.tile_pos(50.5, 35.5), "Mountain track: Frostveil",
+		func() -> void: _enter_region("frostveil"))
+	_add_station(builder.tile_pos(54.5, 37.0), "Ash road: Emberfall Valley",
+		func() -> void: _enter_region("emberfall"))
+	_add_station(builder.tile_pos(58.0, 38.5), "Drowned road: Forgotten Ruins",
+		func() -> void: _enter_region("forgotten_ruins"))
+	_add_station(builder.tile_pos(62.5, 40.5), "King's road: Stormhold",
+		func() -> void: _enter_region("stormhold"))
 
 
 func _add_station(pos: Vector2, prompt: String, cb: Callable) -> void:
@@ -302,6 +327,51 @@ func _connect_plots() -> void:
 
 
 # ------------------------------------------------------------------- story
+## Plays a chapter's opening cinematic once, then hands control back. The
+## guard keeps a double trigger (two systems firing in one frame) from
+## stacking two cutscenes and freezing the player behind the second one.
+func _advance_chapter_to(num: int) -> void:
+	if _chapter_scene_busy or Game.chapter >= num:
+		return
+	if not Game.start_chapter(num):
+		return
+	_chapter_scene_busy = true
+	player.controllable = false
+	await cutscene.play(StoryDB.beats_for(num),
+		{"player": player, "camera": player.camera, "weather": weather})
+	_chapter_scene_busy = false
+	player.controllable = true
+
+
+func _relation_lines(id: String) -> Array:
+	var lines: Array = StoryDB.lines_for(id, Game.relationship_name(id)).duplicate()
+	return lines
+
+
+## Villagers accept a gift when you visit with something they like. One item
+## per conversation, so friendship cannot be bought in a single stack.
+func _maybe_gift(id: String) -> bool:
+	for item_id: String in StoryDB.likes(id):
+		if Game.item_count(item_id) > 0:
+			return Game.gift(id, item_id)
+	return false
+
+
+func _enter_region(id: String) -> void:
+	if Router.transitioning or player == null:
+		return
+	if not Game.region_gate_open(id):
+		Game.notify(Game.region_gate_reason(id))
+		Audio.play_sfx("ui_back", 0.05, 0.6)
+		return
+	Game.pending_region = id
+	Game.player_health = player.health if is_instance_valid(player) else Game.player_health
+	Game.dungeon_id = ""
+	SaveManager.loaded_position = Vector2.ZERO
+	Audio.play_sfx("ui_confirm", 0.05, 0.8)
+	Router.change_scene("res://src/world/region.tscn")
+
+
 func _play_intro() -> void:
 	_intro_running = true
 	player.controllable = false
@@ -372,6 +442,7 @@ func _on_village_entered() -> void:
 		"New face! Rafi runs the stall. Seeds, tonics, a fair price.",
 		"Bring me crops and I will bring you coin. The notice board has supply contracts.",
 	])
+	await _advance_chapter_to(2)
 	player.controllable = true
 	Game.notify("Press I for your satchel.")
 
@@ -380,6 +451,7 @@ func _on_harvest(_crop: String) -> void:
 	var harvests := int(Game.flags.get("harvests", 0))
 	if harvests == 1:
 		Game.set_objective("Grow more crops or sell the harvest at the market.")
+		Game.start_chapter(3)
 	if harvests >= 2 and not bool(Game.flags.get("raid_done", false)) \
 			and not bool(Game.flags.get("raid_started", false)):
 		await get_tree().create_timer(1.2).timeout
@@ -451,6 +523,7 @@ func _raid_cleared() -> void:
 	])
 	Game.flags["guild_unlocked"] = true
 	Game.set_objective("Visit the Adventurers' Guild north of the plaza.")
+	await _advance_chapter_to(4)
 	_release_movement()
 	CombatFX.toast_banner(hud, "GUILD UNLOCKED")
 
@@ -468,6 +541,7 @@ func _talk_to(id: String) -> void:
 		return
 	player.controllable = false
 	player.facing = (npc.global_position - player.global_position).normalized()
+	Game.greet(id)
 	match id:
 		"talukdar":
 			await dialogue.run("Talukdar", _talukdar_lines())
@@ -492,8 +566,15 @@ func _talk_to(id: String) -> void:
 			await dialogue.run("Mitu", [
 				"Did you really fall out of the sky?",
 				"When I grow up I want to hit monsters like you do.",
-				"...but also farm. Farming is safer.",
-			])
+							"...but also farm. Farming is safer.",
+		])
+	if StoryDB.person(id).size() > 0:
+		var extra := _relation_lines(id)
+		if not extra.is_empty():
+			await dialogue.run(String(StoryDB.person(id).get("name", id)), extra)
+		if _maybe_gift(id):
+			await dialogue.run(String(StoryDB.person(id).get("name", id)),
+				[Game.gift_line(id)])
 	_release_movement()
 
 
@@ -580,6 +661,10 @@ func _on_rank_exam_started(kind: String, count: int) -> void:
 func _on_quests_changed() -> void:
 	_ensure_story_boss("m8", "thunder_herald", Vector2(70, 18))
 	_ensure_story_boss("m9", "world_breaker", Vector2(47, 18))
+	if Game.completed_quests.size() >= 1 and Game.chapter >= 5 and Game.chapter < 6:
+		Game.start_chapter(6)
+	if Game.inscriptions_read() >= StoryDB.inscription_count() and Game.chapter < 7:
+		call_deferred("_advance_chapter_to", 7)
 
 
 func _ensure_story_boss(quest_id: String, kind: String, tile: Vector2) -> void:
@@ -676,9 +761,12 @@ func _update_region_visit() -> void:
 		region = "ashmara"
 	elif p.x < 14.0 * 32.0 and p.y < 30.0 * 32.0:
 		region = "barrow"
+	Game.current_region = "ashmara"
 	if region != _region_visit:
 		_region_visit = region
 		Game.register_region(region)
+	if region == "eastwood" and Game.chapter >= 3:
+		Game.discover_region("whispering_forest")
 
 
 func _talukdar_lines() -> Array:
@@ -745,6 +833,9 @@ func _receptionist() -> void:
 		Game.set_objective("Accept a commission at the guild.")
 		Audio.play_sfx("ui_confirm", 0.05, 0.9)
 		CombatFX.toast_banner(hud, "GUILD MEMBER - RANK F")
+		# The guild board opens straight away: the promotion is the reward, and
+		# a cinematic behind a panel would steal the moment.
+		Game.start_chapter(5)
 		_open_guild()
 		return
 	_open_guild()
@@ -815,7 +906,10 @@ func _open_notice() -> void:
 
 
 func _any_panel_open() -> bool:
-	for panel in [shop, craft, guild, notice, inventory, home, pause_menu, game_over]:
+	if cutscene != null and is_instance_valid(cutscene) and cutscene.is_playing():
+		return true
+	for panel in [shop, craft, guild, notice, inventory, home, pause_menu, game_over,
+			world_map, journal]:
 		if panel != null and is_instance_valid(panel) and (panel as Node).is_inside_tree() \
 				and (panel as CanvasLayer).visible:
 			return true
@@ -898,6 +992,10 @@ func _on_boss_died(_e: Enemy) -> void:
 # ------------------------------------------------------------------ events
 func _on_day_changed(day: int) -> void:
 	CombatFX.toast_banner(hud, "Day %d" % day)
+	var fest := Game.festival_today()
+	if not fest.is_empty():
+		CombatFX.toast_banner(hud, String(fest.get("name", "Festival")).to_upper())
+		Game.notify(String(fest.get("blurb", "")))
 	if weather.current() == "rain" or weather.current() == "storm":
 		for plot: FarmPlot in builder.plots:
 			plot.water_plant()
@@ -950,6 +1048,18 @@ func _save_game() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
+		return
+	if cutscene != null and cutscene.is_playing():
+		return
+	if event.is_action_pressed("map"):
+		get_viewport().set_input_as_handled()
+		player.controllable = false
+		world_map.open()
+		return
+	if event.is_action_pressed("journal"):
+		get_viewport().set_input_as_handled()
+		player.controllable = false
+		journal.open()
 		return
 	if event.is_action_pressed("pause") and player != null and not _intro_running:
 		get_viewport().set_input_as_handled()
@@ -1151,7 +1261,22 @@ func _take_screenshot(farm_view: bool = false) -> void:
 	await get_tree().create_timer(0.6).timeout
 	var args := OS.get_cmdline_user_args()
 	var settle := 1.0
-	if "--combat" in args:
+	if "--campaign" in args or "--map" in args or "--journal" in args:
+		# Screenshot runs stage a mid-campaign state so the chapter tracker,
+		# the map and the journal have something real to show.
+		Game.start_chapter(6)
+		Game.discover_region("mistwood")
+		Game.discover_region("frostveil")
+		Game.discover_lore("lore_mistwood_inscription")
+		Game.add_affection("talukdar", 55)
+		Game.add_affection("rafi", 25)
+	if "--map" in args:
+		world_map.open()
+		settle = 0.6
+	elif "--journal" in args:
+		journal.open()
+		settle = 0.6
+	elif "--combat" in args:
 		settle = 0.22
 		player.global_position = builder.tile_pos(31.0, 29.5)
 		_equip_for_shot("sword", "leather_vest")
@@ -1247,7 +1372,13 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		file = "shot_guild.png"
 	elif "--pond" in OS.get_cmdline_user_args():
 		file = "shot_pond.png"
-	if "--combat" in args:
+	if "--map" in args:
+		file = "shot_map.png"
+	elif "--journal" in args:
+		file = "shot_journal.png"
+	elif "--campaign" in args:
+		file = "shot_campaign.png"
+	elif "--combat" in args:
 		file = "shot_combat.png"
 	elif "--gear" in args:
 		file = "shot_gear.png"

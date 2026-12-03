@@ -18,6 +18,8 @@ var _boss_fill: ColorRect
 var _toast_box: VBoxContainer
 var _flash: ColorRect
 var _weather_label: Label
+var _chapter_label: Label
+var _power_label: Label
 var _quest_panel: PanelContainer
 var _quest_label: Label
 var _player: Player
@@ -100,8 +102,14 @@ func _build() -> void:
 	_xp_fill = xp_wrap["fill"]
 
 	var wallet := PanelContainer.new()
-	wallet.position = Vector2(468, 8)
-	wallet.size = Vector2(164, 40)
+	# Anchored to the top-right edge: the chapter line is longer than the old
+	# coin-only box, and a fixed x position pushed it off screen.
+	wallet.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	wallet.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	wallet.offset_left = -196.0
+	wallet.offset_right = -8.0
+	wallet.offset_top = 8.0
+	wallet.offset_bottom = 72.0
 	wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(wallet)
 	var wbox := VBoxContainer.new()
@@ -124,9 +132,17 @@ func _build() -> void:
 	_weather_label = UITheme.label("clear", 8, UITheme.MUTED)
 	_weather_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wbox.add_child(_weather_label)
+	# Campaign status stays visible: the chapter name, and whether the storm
+	# power is ready, cooling down, or still locked.
+	_chapter_label = UITheme.label("", 8, UITheme.GOLD)
+	_chapter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wbox.add_child(_chapter_label)
+	_power_label = UITheme.label("", 8, UITheme.MUTED)
+	_power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wbox.add_child(_power_label)
 
 	var obj_panel := PanelContainer.new()
-	obj_panel.position = Vector2(356, 56)
+	obj_panel.position = Vector2(356, 76)
 	obj_panel.size = Vector2(276, 34)
 	obj_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	obj_panel.visible = false
@@ -205,6 +221,8 @@ func _bar_wrap(size: Vector2, bg: Color, fill: Color) -> Dictionary:
 func _process(delta: float) -> void:
 	_clock_label.text = "Day %d  %s  %s" % [Game.day, Game.clock_text(), Game.season_name()]
 	_weather_label.text = Game.weather.capitalize()
+	_chapter_label.text = "Ch.%d  %s" % [Game.chapter, Game.chapter_title()]
+	_power_label.text = _power_status()
 	_update_quest_tracker()
 	if _player != null and is_instance_valid(_player):
 		_st_fill.size.x = 126.0 * clampf(_player.stamina / maxf(1.0, Game.stamina_max()), 0.0, 1.0)
@@ -233,6 +251,19 @@ func _update_xp() -> void:
 
 func _on_coins() -> void:
 	_coin_label.text = "%d" % Game.coins
+
+
+func _power_status() -> String:
+	if Game.abilities.is_empty():
+		return "Q  -  no storm power"
+	var id := Game.current_power
+	if id == "" or not Game.power_unlocked(id):
+		id = str(Game.abilities[0])
+	var data := StoryDB.power(id)
+	var name := String(data.get("name", id.capitalize()))
+	if Game.power_cooling(id):
+		return "Q  %s  (cooling)" % name
+	return "Q  %s  ready" % name
 
 
 func _on_objective(text: String) -> void:

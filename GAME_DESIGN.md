@@ -271,5 +271,67 @@ commission, supply contract, checkpoint, house level, farm expansion, buildings,
 livestock, market stock/heat, daily orders, ledger, crafting XP, the Phase 6 quest log and board,
 completed quests, exam, achievements, titles, regional reputation, dungeon state (chests, rooms,
 cleared day, runs, miniboss), stat counters, secrets, rival ladder, pending defense, visited
-regions and escort. Quick save/load uses the same slot; the schema version stays at 2 and all
-Phase 5 and Phase 6 fields are optional on load.
+regions and escort, plus the Phase 7 chapter, seen chapters/story beats, discovered regions,
+travel points, lore, relationships, powers/current power/cooldowns/uses and festivals seen.
+Quick save/load uses the same slot; the schema version stays at 2 and every Phase 5, 6 and 7
+field is optional on load.
+
+## 10. Phase 7 — campaign, regions and relationships
+
+### The campaign
+
+Seven chapters, each a gate rather than a cut-scene counter:
+
+| # | Title | Trigger | Opens |
+| --- | --- | --- | --- |
+| 1 | The Man Who Fell from the Sky | prologue completes | the forest and village road |
+| 2 | A Second Chance | tools and field given in Ashmara | Static Spark, Mistwood's road hint |
+| 3 | Life in Ashmara | first harvest | village trust work, forest discovery |
+| 4 | The Night of Monsters | raid cleared | Storm Sight, guild invitation |
+| 5 | The Adventurers' Guild | registration at rank F | quest board, promotion ladder |
+| 6 | Beyond the Village | first contract turned in | all five regional roads |
+| 7 | The Mystery of the Thunder | all three inscriptions read | the capital's rank gate, the answer |
+
+Advancement is one-way and pays each chapter's coins/XP once. Chapters grant powers by chapter
+number, so a skipped milestone cannot leave a power orphaned.
+
+### Regions
+
+| Region | Zone recipe | Level | Weather | Monsters | Hook |
+| --- | --- | --- | --- | --- | --- |
+| Ashmara Village | village | 1 | clear | raid goblins | home, market, guild |
+| Ancient Whispering Forest | forest (existing world) | 3 | clear/rain | slimes, goblins | forest lore, shrine |
+| Mistwood Swamp | swamp | 6 | fog | mire toad, bog wisp, swamp lurker | drowned road inscription, hollow |
+| Frostveil Mountains | frost | 9 | snow | frost wolf, ice wraith, frost giant | trail marker, ice cave |
+| Emberfall Valley | ember | 12 | ash | ember imp, ash hound, magma brute | vent cache |
+| Forgotten Ruins | ruins | 14 | fog | ruin sentinel, ruin wraith, stone choir | three-rune puzzle, sky's debt inscription |
+| Stormhold, the Capital | city | 16 | clear | none (safe city) | rank-gated gate, capital seal |
+
+Every playable region is built by `RegionBuilder` from the same 48 × 34 recipe: a border, a
+trail from the spawn to a landmark, terrain and overlay painting with per-zone tiles and tints,
+water collision, prop scatter, resource nodes, monster spots and anchors (waystone, exit, spawn,
+lore, secret, puzzle). A region therefore costs a data row plus props, not a hand-built map.
+
+### Relationships
+
+Six villagers (Talukdar, Rahima, Rafi, Karim, Lina, Mitu) have a role, likes and four tiers of
+lines. Trust runs Stranger → Neighbour (20) → Friend (50) → Confidant (90), capped at 100.
+Talking once a day grants 2 points; a gift grants 8, doubled when it is a liked item; quests and
+festivals add their own. Talukdar's tier adds up to +6% XP; Rafi's tier cuts his prices to 97/94/90%.
+
+### Storm powers
+
+| Power | Chapter | Stamina | Cooldown | Effect |
+| --- | --- | --- | --- | --- |
+| Static Spark | 2 | 18 | 40 min | burst damage in a 96 px circle |
+| Storm Sight | 4 | 10 | 60 min | reveals nearby points of interest and hidden lore |
+| Thunder Step | 6 | 26 | 75 min | short dash with a lightning burst |
+
+Damage is `base + level × 0.8`, so powers supplement a weapon rather than replace it. Cooldowns
+are measured in in-game minutes on the day clock.
+
+### Festivals
+
+Four dates, one per season (spring 3, summer 5, autumn 4, winter 1), each with a blurb and a
+bonus: renown, market discount, crop price and gift value. The HUD announces the day and the
+bonus is applied at the market and in relationship gains.

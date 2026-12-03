@@ -222,6 +222,21 @@ func _valid_payload(d: Dictionary) -> bool:
 				return false
 	if d.has("active_title") and typeof(d["active_title"]) != TYPE_STRING:
 		return false
+	# Phase 7 campaign fields are optional so Phase 6 saves keep loading, but a
+	# present value must be usable: a chapter past the campaign or a region id
+	# the game no longer knows would strand the player somewhere unreachable.
+	if d.has("chapter") and (not _is_number(d["chapter"]) or int(d["chapter"]) < 1
+			or int(d["chapter"]) > StoryDB.chapter_count()):
+		return false
+	for key: String in ["chapters_seen", "story_seen", "lore_found",
+			"discovered_regions", "travel_points", "abilities", "festivals_seen"]:
+		if d.has(key) and typeof(d[key]) != TYPE_ARRAY:
+			return false
+	for key: String in ["relationships", "power_ready"]:
+		if d.has(key) and typeof(d[key]) != TYPE_DICTIONARY:
+			return false
+	if d.has("current_region") and typeof(d["current_region"]) != TYPE_STRING:
+		return false
 	return true
 
 

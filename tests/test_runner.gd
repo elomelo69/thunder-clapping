@@ -68,6 +68,8 @@ func _run() -> void:
 	await _test_phase5()
 	_stage = "phase6"
 	await _test_phase6()
+	_stage = "phase7"
+	await _test_phase7()
 	_stage = "world"
 	await _test_world()
 
@@ -1626,6 +1628,340 @@ func _write_text(path: String, text: String) -> void:
 	if f != null:
 		f.store_string(text)
 		f.close()
+
+
+func _test_phase7() -> void:
+	# ------------------------------------------------------------ catalogue
+	Game.start_new_run()
+	var titles := ["The Man Who Fell from the Sky", "A Second Chance",
+		"Life in Ashmara", "The Night of Monsters", "The Adventurers' Guild",
+		"Beyond the Village", "The Mystery of the Thunder"]
+	check(StoryDB.chapter_count() == 7, "the campaign has seven chapters")
+	for i in titles.size():
+		var chapter: Dictionary = StoryDB.CHAPTERS[i]
+		check(int(chapter.get("num", 0)) == i + 1, "chapter %d is numbered %d" % [i + 1, i + 1])
+		check(String(chapter.get("title", "")) == String(titles[i]),
+			"chapter %d is titled %s" % [i + 1, titles[i]])
+		check(String(chapter.get("subtitle", "")) != "",
+			"chapter %d has a subtitle" % (i + 1))
+		check(String(chapter.get("blurb", "")) != "",
+			"chapter %d has a blurb" % (i + 1))
+		check(String(chapter.get("objective", "")) != "",
+			"chapter %d sets an objective" % (i + 1))
+		var beats: Array = StoryDB.beats_for(i + 1)
+		check(not beats.is_empty(), "chapter %d has cinematic beats" % (i + 1))
+		for beat: Variant in beats:
+			check(typeof(beat) == TYPE_DICTIONARY, "chapter %d beats are dictionaries" % (i + 1))
+			if typeof(beat) == TYPE_DICTIONARY:
+				check(String((beat as Dictionary).get("kind", "")) != "",
+					"chapter %d beat has a kind" % (i + 1))
+
+	check(StoryDB.POWERS.size() == 3, "three lightning powers exist")
+	var power_ids := {}
+	var last_power_chapter := 1
+	for power: Dictionary in StoryDB.POWERS:
+		var pid := String(power["id"])
+		check(not power_ids.has(pid), "power id %s is unique" % pid)
+		power_ids[pid] = true
+		check(String(power.get("name", "")) != "", "%s has a name" % pid)
+		check(String(power.get("blurb", "")) != "", "%s has a blurb" % pid)
+		check(int(power.get("chapter", 0)) >= 2,
+			"%s only unlocks after the opening chapter" % pid)
+		check(int(power.get("chapter", 0)) > last_power_chapter,
+			"%s arrives later than the previous power" % pid)
+		last_power_chapter = int(power.get("chapter", 0))
+		check(float(power.get("stamina", 0.0)) > 0.0, "%s costs stamina" % pid)
+		check(float(power.get("cooldown", 0.0)) >= 30.0, "%s has a long cooldown" % pid)
+		check(float(power.get("radius", 0.0)) > 0.0, "%s has a radius" % pid)
+		check(["burst", "reveal", "dash"].has(String(power.get("kind", ""))),
+			"%s has a known kind" % pid)
+		check(float(power.get("damage", 0.0)) <= 40.0,
+			"%s stays below weapon-tier burst damage" % pid)
+
+	check(StoryDB.REGIONS.size() == 7, "seven regions exist")
+	var playable: Array = StoryDB.playable_regions()
+	check(playable.size() == 5, "five regions are playable")
+	var region_ids := {}
+	for rid: String in StoryDB.region_ids():
+		var region := StoryDB.region(rid)
+		region_ids[rid] = true
+		check(String(region.get("name", "")) != "", "%s has a name" % rid)
+		check(String(region.get("blurb", "")) != "", "%s has environmental storytelling" % rid)
+		check(String(region.get("music", "")) != "", "%s has music" % rid)
+		check(String(region.get("ambience", "")) != "", "%s has ambience" % rid)
+		check(String(region.get("weather", "")) != "", "%s has weather" % rid)
+		check(String(region.get("travel_point", "")) != "", "%s has a waystone" % rid)
+		check(int(region.get("level", 0)) >= 1, "%s has a level band" % rid)
+		for other: Variant in region.get("connections", []):
+			check(StoryDB.REGIONS.has(String(other)),
+				"%s connects to a real region" % rid)
+		# The capital is a safe city: it has no wilderness spawns by design.
+		if bool(region.get("playable", false)) and String(region.get("zone", "")) != "city":
+			var monsters: Array = region.get("monsters", [])
+			check(not monsters.is_empty(), "%s has monsters" % rid)
+			for kind: Variant in monsters:
+				check(Enemy.TYPES.has(String(kind)), "%s spawns a known monster" % rid)
+			check(not region.get("resources", []).is_empty(), "%s has gatherables" % rid)
+	for rid: String in StoryDB.playable_regions():
+		check(region_ids.has(rid), "playable region %s is in the table" % rid)
+	check(StoryDB.REGION_GATES.size() == 6, "every road has a gate")
+	for rid: String in StoryDB.REGION_GATES:
+		check(region_ids.has(rid), "gate %s names a real region" % rid)
+		var gate: Dictionary = StoryDB.REGION_GATES[rid]
+		check(int(gate.get("chapter", 0)) >= 1 and int(gate.get("chapter", 0)) <= 7,
+			"gate %s asks for a real chapter" % rid)
+		if gate.has("rank"):
+			check(int(gate["rank"]) < QuestDB.RANK_ORDER.size(),
+				"gate %s asks for a real rank" % rid)
+
+	check(StoryDB.LORE.size() >= 10, "the world holds a shelf of lore")
+	var lore_ids := {}
+	for entry: Dictionary in StoryDB.LORE:
+		var lid := String(entry["id"])
+		check(not lore_ids.has(lid), "lore id %s is unique" % lid)
+		lore_ids[lid] = true
+		check(String(entry.get("title", "")) != "", "%s has a title" % lid)
+		check(String(entry.get("text", "")) != "", "%s has readable text" % lid)
+		check(region_ids.has(String(entry.get("region", ""))), "%s sits in a region" % lid)
+		check(["book", "journal", "inscription"].has(String(entry.get("kind", ""))),
+			"%s has a known kind" % lid)
+		check(int(entry.get("pages", 0)) >= 1, "%s has a page" % lid)
+	check(StoryDB.inscription_count() == 3, "three storm inscriptions exist")
+	for lid: String in StoryDB.inscription_ids():
+		check(lore_ids.has(lid), "inscription %s is a lore entry" % lid)
+
+	check(StoryDB.FESTIVALS.size() == 4, "four seasonal festivals exist")
+	var fest_ids := {}
+	for fest: Dictionary in StoryDB.FESTIVALS:
+		var fid := String(fest["id"])
+		check(not fest_ids.has(fid), "festival id %s is unique" % fid)
+		fest_ids[fid] = true
+		check(["spring", "summer", "autumn", "winter"].has(String(fest.get("season", ""))),
+			"%s sits in a real season" % fid)
+		check(int(fest.get("day", 0)) >= 1 and int(fest.get("day", 0)) <= 7,
+			"%s has a valid day" % fid)
+		check(String(fest.get("bonus", "")) != "", "%s pays a bonus" % fid)
+		check(String(fest.get("blurb", "")) != "", "%s has a description" % fid)
+
+	check(StoryDB.PEOPLE.size() >= 6, "at least six villagers have profiles")
+	for pid: String in StoryDB.person_ids():
+		var person := StoryDB.person(pid)
+		check(String(person.get("name", "")) != "", "%s has a name" % pid)
+		check(String(person.get("role", "")) != "", "%s has a role" % pid)
+		check(String(person.get("gift_line", "")) != "", "%s reacts to gifts" % pid)
+		var likes: Array = StoryDB.likes(pid)
+		check(not likes.is_empty(), "%s likes something" % pid)
+		for item: Variant in likes:
+			check(ItemDB.ITEMS.has(String(item)), "%s likes a real item" % pid)
+		for level_name: String in StoryDB.RELATIONSHIP_NAMES:
+			check(not StoryDB.lines_for(pid, level_name).is_empty(),
+				"%s speaks as a %s" % [pid, level_name])
+	check(bool(StoryDB.person("talukdar").get("mentor", false)),
+		"Talukdar is flagged as the mentor")
+	check(StoryDB.discount_for_level(3) < StoryDB.discount_for_level(1),
+		"friendship lowers the market price")
+
+	# ------------------------------------------------------------- chapters
+	Game.start_new_run()
+	check(Game.chapter == 1, "a new run starts in chapter one")
+	check(not Game.start_chapter(1), "the campaign never re-enters chapter one")
+	var coins_before := Game.coins
+	var xp_before := Game.xp
+	check(Game.start_chapter(3), "the campaign advances forward")
+	check(Game.chapter == 3, "the campaign remembers chapter three")
+	check(Game.chapters_seen.has(3), "seen chapters are recorded")
+	var reward_coins := Game.coins - coins_before
+	var reward_xp := Game.xp - xp_before
+	check(reward_coins > 0, "a chapter pays coins once")
+	check(reward_xp > 0, "a chapter pays experience once")
+	check(not Game.start_chapter(3), "a chapter cannot be claimed twice")
+	check(not Game.start_chapter(2), "the campaign never goes backwards")
+	check(Game.coins - coins_before == reward_coins, "chapter rewards never duplicate")
+	check(Game.objective == Game.chapter_objective(), "the objective follows the chapter")
+
+	# --------------------------------------------------------------- powers
+	Game.start_new_run()
+	check(Game.abilities.is_empty(), "no powers are available in the prologue")
+	var locked := Game.use_power("spark", 100.0)
+	check(not bool(locked.get("ok", true)), "a locked power refuses to cast")
+	check(String(locked.get("reason", "")) == "locked", "the refusal says it is locked")
+	Game.start_chapter(2)
+	check(Game.power_unlocked("spark"), "chapter two unlocks Static Spark")
+	check(not Game.power_unlocked("surge"), "later powers stay locked")
+	var cast := Game.use_power("spark", 100.0)
+	check(bool(cast.get("ok", false)), "a ready power casts")
+	check(String(cast.get("kind", "")) == "burst", "the cast reports its kind")
+	check(float(cast.get("damage", 0.0)) >= 12.0, "the cast reports damage")
+	check(float(cast.get("cost", 0.0)) > 0.0, "the cast reports its stamina cost")
+	var cooled := Game.use_power("spark", 100.0)
+	check(String(cooled.get("reason", "")) == "cooldown", "the power has a cooldown")
+	check(int(cooled.get("left", 0)) > 0, "the cooldown counts in game minutes")
+	Game.time_of_day += float(cooled.get("left", 0)) + 1.0
+	check(not Game.power_cooling("spark"), "the cooldown expires with time")
+	var poor := Game.use_power("spark", 1.0)
+	check(String(poor.get("reason", "")) == "stamina", "a power needs stamina")
+	Game.start_chapter(6)
+	check(Game.power_unlocked("sight"), "chapter four unlocks Storm Sight")
+	check(Game.power_unlocked("surge"), "chapter six unlocks Thunder Step")
+	check(float(Game.power_info("spark").get("damage", 0.0)) < 20.0,
+		"a power never out-scales a good weapon")
+
+	# -------------------------------------------------------------- regions
+	Game.start_new_run()
+	check(Game.region_known("ashmara"), "Ashmara starts on the map")
+	check(not Game.region_gate_open("mistwood"), "the far roads start closed")
+	check(Game.region_gate_reason("mistwood").contains("Chapter"),
+		"a closed road explains itself")
+	check(not Game.fast_travel("mistwood"), "fast travel needs a gate")
+	Game.start_chapter(6)
+	check(Game.region_gate_open("mistwood"), "chapter six opens the roads")
+	check(not Game.fast_travel("mistwood"), "fast travel needs discovery")
+	check(Game.discover_region("mistwood"), "a region can be discovered")
+	check(not Game.discover_region("mistwood"), "discovery pays once")
+	check(Game.region_known("mistwood"), "the map keeps discoveries")
+	check(Game.travel_point_unlocked("mistwood_causeway"),
+		"discovery reveals the waystone")
+	check(not Game.fast_travel("stormhold"), "the capital also asks for a rank")
+	check(Game.fast_travel("mistwood"), "a known waystone allows travel")
+	check(Game.pending_region == "mistwood", "travel sets the destination")
+	check(Game.take_pending_region() == "mistwood", "the destination is consumed")
+	check(Game.pending_region == "", "the destination is cleared")
+	check(not Game.fast_travel("nowhere"), "unknown regions cannot be travelled to")
+
+	# ----------------------------------------------------------------- lore
+	Game.start_new_run()
+	check(Game.inscriptions_read() == 0, "no inscriptions are read yet")
+	check(Game.discover_lore("lore_mistwood_inscription"), "an inscription can be read")
+	check(not Game.discover_lore("lore_mistwood_inscription"),
+		"reading twice does not double-pay")
+	check(Game.inscriptions_read() == 1, "the inscription is counted")
+	check(Game.discover_lore("lore_ashmara"), "a village book can be read")
+	check(Game.inscriptions_read() == 1, "books are not inscriptions")
+	check(not Game.discover_lore("lore_missing"), "unknown lore is refused")
+	check(Game.lore_count() == 2, "the journal counts every entry")
+
+	# -------------------------------------------------------- relationships
+	Game.start_new_run()
+	check(Game.relationship_name("talukdar") == "Stranger",
+		"everyone starts as a stranger")
+	check(Game.greet("talukdar"), "the first conversation counts")
+	check(not Game.greet("talukdar"), "a person is greeted once a day")
+	check(Game.relationship_points("talukdar") == 2, "greeting builds friendship")
+	Game.day += 1
+	check(Game.greet("talukdar"), "the next day counts again")
+	check(Game.relationship_points("talukdar") == 4, "friendship accumulates")
+	Game.add_item("crop_rice", 2)
+	var gifts_before := Game.relationship_points("talukdar")
+	check(Game.gift("talukdar", "crop_rice"), "a liked gift is accepted")
+	check(Game.item_count("crop_rice") == 1, "a gift leaves the satchel")
+	check(Game.gift("talukdar", "crop_rice"), "the last item can be given too")
+	check(not Game.gift("talukdar", "crop_rice"), "an empty stack cannot be gifted")
+	check(Game.relationship_points("talukdar") - gifts_before == 32,
+		"a liked gift counts double")
+	Game.add_item("stone", 1)
+	var plain_before := Game.relationship_points("talukdar")
+	Game.gift("talukdar", "stone")
+	check(Game.relationship_points("talukdar") - plain_before == 8,
+		"a plain gift counts once")
+	Game.add_affection("talukdar", 500)
+	check(Game.relationship_points("talukdar") == 100, "friendship caps at 100")
+	check(Game.relationship_name("talukdar") == "Confidant", "the cap is a confidant")
+	var mentor_at_cap := Game.mentor_bonus()
+	Game.start_new_run()
+	check(Game.mentor_bonus() < mentor_at_cap, "the mentor bonus grows with trust")
+	var level_at := [0, 20, 50, 90]
+	for i in level_at.size():
+		check(StoryDB.relationship_level(int(level_at[i])) == i,
+			"%d points is relationship level %d" % [int(level_at[i]), i])
+	check(StoryDB.relationship_level(19) == 0, "trust needs the threshold")
+	Game.add_affection("rafi", 90)
+	check(is_equal_approx(Game.shop_discount(), 0.9), "a confidant shops at 90%")
+
+	# ------------------------------------------------------------- festivals
+	check(String(StoryDB.festival_for("spring", 3).get("id", "")) == "thunder_vigil",
+		"the spring vigil is on day three")
+	check(StoryDB.festival_for("spring", 4).is_empty(), "ordinary days have no festival")
+	check(String(Game.festival_today().get("id", "")) == String(
+		StoryDB.festival_for(Game.season(), Game.season_day()).get("id", "")),
+		"the HUD festival matches the calendar")
+	Game.day = 3
+	check(Game.festival_name() == "The Thunder Vigil",
+		"the vigil falls on the third day of spring")
+	Game.guild_xp = 0
+	Game.add_guild_xp(10)
+	check(Game.guild_xp == 13, "the vigil lifts renown by a quarter")
+	Game.day = 20
+	check(Game.festival_name() == "The Harvest Bell",
+		"the harvest bell falls on autumn day four")
+	Game.add_item("crop_rice", 1)
+	var base_sell := VillageMarket.sell_price(Game.market, "crop_rice")
+	check(Game.market_price_sell("crop_rice") == int(round(float(base_sell) * 1.25)),
+		"the harvest bell lifts crop prices")
+	Game.day = 25
+	check(Game.festival_name() == "First Snow", "first snow opens winter")
+	Game.add_item("stone", 1)
+	var before_snow := Game.relationship_points("talukdar")
+	Game.gift("talukdar", "stone")
+	check(Game.relationship_points("talukdar") - before_snow == 18,
+		"first snow warms a plain gift")
+
+	# ------------------------------------------------------------ save/load
+	Game.start_new_run()
+	Game.start_chapter(4)
+	Game.discover_region("mistwood")
+	Game.discover_lore("lore_frostveil")
+	Game.add_affection("rahima", 55)
+	Game.use_power("spark", 100.0)
+	var payload := Game.get_save_data()
+	Game.start_new_run()
+	Game.apply_save_data(payload)
+	check(Game.chapter == 4, "saves keep the chapter")
+	check(Game.chapters_seen.has(4), "saves keep seen chapters")
+	check(Game.region_known("mistwood"), "saves keep discovered regions")
+	check(Game.lore_known("lore_frostveil"), "saves keep lore")
+	check(Game.relationship_points("rahima") == 55, "saves keep friendships")
+	check(Game.power_unlocked("spark"), "saves keep unlocked powers")
+	check(Game.powers_used >= 1, "saves keep power usage")
+	var broken := payload.duplicate(true)
+	broken["chapter"] = 999
+	broken["abilities"] = "spark"
+	broken["relationships"] = 5
+	broken["lore_found"] = ["nonsense", 7]
+	broken["discovered_regions"] = ["nowhere"]
+	broken["current_region"] = 12
+	broken["current_power"] = "thunder"
+	Game.apply_save_data(broken)
+	check(Game.chapter == 7, "a broken chapter clamps to the campaign end")
+	check(Game.abilities.is_empty(), "a broken power list is dropped")
+	check(Game.relationship_points("rahima") == 0, "broken relationships drop their points")
+	check(Game.relationship_level("rahima") == 0, "broken relationships reset to stranger")
+	check(Game.lore_found.is_empty(), "unknown lore ids are dropped")
+	check(Game.region_known("ashmara"), "Ashara is always on the map")
+	check(Game.current_region == "ashmara", "a broken region falls back home")
+	check(Game.current_power == "", "a broken current power is cleared")
+
+	# ------------------------------------------------------------- cutscene
+	var host := Node2D.new()
+	add_child(host)
+	var actor := preload("res://src/actors/player.tscn").instantiate() as Player
+	host.add_child(actor)
+	var cutscene := Cutscene.new()
+	host.add_child(cutscene)
+	await cutscene.play([{"kind": "banner", "text": "TEST", "sub": "banner"},
+		{"kind": "wait", "time": 0.02}], {"player": actor})
+	check(not cutscene.is_playing(), "a cutscene finishes on its own")
+	check(actor.controllable, "a finished cutscene returns control")
+	cutscene.play([{"kind": "wait", "time": 5.0}], {"player": actor})
+	await get_tree().process_frame
+	check(not actor.controllable, "a running cutscene locks control")
+	cutscene.skip()
+	for i in 8:
+		await get_tree().process_frame
+	check(not cutscene.is_playing(), "skipping ends the cutscene")
+	check(actor.controllable, "skipping returns control")
+	check(not cutscene.visible, "a skipped cutscene hides its overlay")
+	host.queue_free()
+	await get_tree().process_frame
 
 
 func _test_world() -> void:

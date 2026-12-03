@@ -41,6 +41,9 @@ The game boots to the title menu. **New Game** starts the intro; a save file ena
 | Block / parry | `L` (hold; tap just before a hit to parry) |
 | Interact / talk / use | `E` |
 | Inventory | `I` or `Tab` |
+| World map / fast travel | `M` |
+| Story journal | `N` |
+| Storm power | `Q` (once the campaign unlocks one) |
 | Pause menu | `Esc` |
 | Quick save / load | `F5` / `F9` |
 
@@ -51,8 +54,28 @@ the top panel.
 
 - Continuous 80 × 56 tile world: forest, village of Ashmara, farm field, guild hall façade,
   eastern woods with a boss clearing.
-- Opening cinematic prologue (poverty, storm, lightning) that flows into the forest awakening,
-  meeting Talukdar, walking to the village and receiving hoe, watering can and seeds.
+- Cinematic prologue rebuilt for Phase 7: the last street night in a pixel city, a month of
+  unemployment and begging, the strike, a blackout with thunder and heartbeat, and the forest
+  awakening where Talukdar finds him. Skippable, with letterboxing, portraits, fades and weather.
+- Seven-chapter campaign (The Man Who Fell from the Sky → The Mystery of the Thunder) driven by
+  real milestones: village work, first harvest, the raid, guild registration, first contract,
+  regional travel and the three storm inscriptions. Chapters gate roads, powers and rewards and
+  never re-pay.
+- Five new playable regions plus the capital: Mistwood Swamp (fog, reeds, mire toads), Frostveil
+  Mountains (snowfall, ice spires, frost wolves and giants), Emberfall Valley (ash fall, ember
+  rocks, magma brutes), the Forgotten Ruins (rune pillar puzzle, stone choir) and Stormhold, the
+  capital (city gates, banners, lanterns, no wilderness spawns). Each has its own monsters,
+  gatherables, music, ambience, weather and lore, and each is generated from one parameterised
+  region scene so no map is an empty shell.
+- Exploration: world map with discovery and waystones, fast travel gated by chapter/rank, five
+  regional roads, hidden hollows, a three-rune puzzle, books/journals/inscriptions and a story
+  journal that only reveals what has been reached.
+- Lightning powers: Static Spark (chapter 2), Storm Sight (chapter 4) and Thunder Step (chapter 6).
+  They cost stamina, cool down in in-game minutes and scale gently with level, so a good weapon
+  stays competitive.
+- Living NPCs: six relationship profiles with four trust levels, daily greetings, gifts (liked
+  items count double), level-specific dialogue, Talukdar as mentor with an XP bonus, Rafi's
+  90–97% friendship discount and four seasonal village festivals with real bonuses.
 - Farming: nine crops (rice, wheat, potato, carrot, tomato, cabbage, onion, pumpkin and moonbell),
   each with its own seed price, stage count and seasons. Till, plant, water, fertilize and harvest;
   soil quality, compost, irrigation, hoe tier and Green Thumb change growth speed, while season,
@@ -106,8 +129,9 @@ the top panel.
   regional reputation raises quest pay.
 - Story events: goblin raid after two harvests (five raiders), guild invitation after the raid,
   boss encounter in the eastern clearing, region progression flags.
-- Day/night cycle (3-minute days) with dynamic lighting, plus clear / rain / storm weather with
-  ambience, rain particles, drifting leaves, night fireflies and an animated pond.
+- Day/night cycle (3-minute days) with dynamic lighting, plus clear / rain / storm / fog / snow
+  and drifting ash weather with ambience, particles, drifting leaves, night fireflies and an
+  animated pond.
 - NPC dialogue with relationship-flavoured lines and gift/quest hooks.
 - Save/load (single slot, plus quick save), pause menu, settings (volumes, fullscreen),
   game-over and respawn at the last checkpoint.
@@ -119,10 +143,10 @@ the top panel.
 ```
 project.godot          engine config, autoloads, input defaults
 src/
-  core/                Game state, audio, scene router, saves, item DB, sprite/tile libraries
+  core/                Game state, audio, scene router, saves, item/skill/quest/story DBs, libraries
   actors/              player, enemy and NPC scenes and scripts
   combat/              hurtboxes, camera shake, combat FX
-  world/               world scene, world builder, farm plots, resource nodes, weather
+  world/               world, region and dungeon scenes, builders, cutscene player, weather
   ui/                  HUD, dialogue, menus, shop/craft/guild/notice/inventory panels
   main.gd/.tscn        boot scene -> main menu
 assets/
@@ -144,6 +168,10 @@ python tools/gen_world.py        # terrain, props, FX, UI atlases
 python tools/gen_fantasy_art.py  # soil, crops, scarecrow, stall, board, workbench, icons
 python tools/gen_audio.py        # music, ambience and SFX
 python tools/gen_phase6_art.py   # guild/dungeon props, materials and rare gear
+python tools/gen_phase7_art.py   # portraits, prologue cards, region props, map/journal icons
+python tools/gen_phase7_audio.py # swamp/frost/ember/ruins/city/storm music and ambience
+python tools/gen_phase7_fx.py    # lightning bolt frames and snowflake particle
+python tools/gen_phase7_icons.py # regional material and gear icons
 ```
 
 They overwrite files in `assets/` deterministically (each generator seeds its own RNG), so the
@@ -155,7 +183,7 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-1,227 automated checks cover autoload registration, game state, content data, generated assets and
+1,833 automated checks cover autoload registration, game state, content data, generated assets and
 per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
 stamina costs, arrow projectiles and input-driven combo/parry/bow/boss-transition paths), attributes
 and skill points, monster alert/retreat states and boss phase escalation, the nine crops and their
@@ -170,7 +198,13 @@ completion and death, quest accept/cancel/turn-in, daily and weekly rollover, em
 hidden quests and secrets, dungeon generation and unlocks, chests, traps, minibosses, completion
 and respawn, achievements/titles/reputation, save round-trip and legacy-save compatibility, a
 32-day farming economy stress run, and world checks for the new expedition anchors and adventurer
-schedules. The runner exits 0 on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not covered.
+schedules. Phase 7 adds the full campaign catalogue (seven chapters, beats, three powers, seven
+regions, gates, lore/inscriptions, festivals and six relationship profiles), chapter advancement and
+one-time rewards, power unlocking/cooldowns/stamina gating, region discovery, waystones and fast
+travel gating, lore discovery, greeting/gift/level/discount/mentor behaviour, festival dates, a save
+round-trip plus a corrupted Phase 7 payload, and cutscene finish/skip control restoration. The
+runner exits 0 on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not
+covered.
 
 ## Screenshots
 
@@ -190,6 +224,18 @@ Phase 5 captures (also in `docs/screenshots/`):
 - `phase5_market.png` — Rafi's stall with finite stock, prices and the buy/sell controls.
 - `phase5_kitchen.png` — the kitchen recipe list with ingredient counts and crafting level.
 - `phase5_home.png` — the Cottage panel: house upgrade, south field, coop/barn and livestock.
+
+Phase 7 captures (also in `docs/screenshots/`):
+
+- `phase7_prologue.png` — the chapter card over the rain-soaked city street.
+- `phase7_campaign.png` — Ashmara with the chapter/region tracker and storm-power status in the HUD.
+- `phase7_mistwood.png` — Mistwood Swamp: reeds, drowned trees, water and the causeway waystone.
+- `phase7_frostveil.png` — Frostveil Mountains under falling snow, with ice spires and snow pines.
+- `phase7_emberfall.png` — Emberfall Valley with drifting ash and heated stone.
+- `phase7_ruins.png` — the Forgotten Ruins court with columns and rubble.
+- `phase7_stormhold.png` — Stormhold's banner-lined gate street.
+- `phase7_map.png` — the world map with charted regions, gates and fast-travel buttons.
+- `phase7_journal.png` — the story journal: chapters, powers and collected lore.
 
 Phase 6 captures (also in `docs/screenshots/`):
 
@@ -216,6 +262,14 @@ Phase 6 captures (also in `docs/screenshots/`):
   by hand to judge whether the pacing feels right.
 - The prologue and guild registration are written and load, but the full input-driven sequence has
   not been played end-to-end (see `TEST_REPORT.md`).
+- Phase 7 regions are generated from one builder, so they share a tile vocabulary and prop set;
+  they differ by terrain recipe, tint, props, monsters, weather and music rather than bespoke maps.
+  Mistwood, Frostveil, Emberfall, the Ruins and Stormhold have not been hand-explored for pacing.
+- Region gates open by chapter (and the capital also by rank), so a first-time player must follow
+  the campaign to see the whole world; free exploration is available from chapter 6 onward.
+- Stormhold is a safe capital: it has gates, banners and lore but no wilderness spawns yet.
+- Cutscene timing and the skip path are asserted headlessly; the cinematic was inspected through
+  still captures, not watched start to finish.
 - NPC schedules are a small four-point daily route (guild, plaza, market, pond), not full
   pathfinding; villagers other than the three guild adventurers remain stationary.
 - No one has hand-played the three dungeons, a full quest chain or a promotion exam from start to

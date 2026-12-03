@@ -17,6 +17,12 @@ signal quest_changed
 signal rank_changed(letter: String)
 signal rank_exam_started(kind: String, count: int)
 signal achievement_unlocked(achievement_id: String)
+signal chapter_changed(chapter: int)
+signal region_discovered(region_id: String)
+signal lore_added(lore_id: String)
+signal power_gained(power_id: String)
+signal relationship_changed(npc_id: String, level: int)
+signal festival_started(festival_id: String)
 
 const SETTINGS_PATH := "user://settings.cfg"
 const DEFAULT_MUSIC_VOLUME := 0.35
@@ -142,6 +148,22 @@ var dungeon_id: String = ""
 var dungeon_return: Vector2 = Vector2.ZERO
 var _achievement_busy := false
 
+# --- phase 7: campaign chapters, regions, lore, friendships and the storm
+var chapter: int = 1
+var chapters_seen: Array = []
+var story_seen: Array = []
+var lore_found: Array = []
+var discovered_regions: Array = ["ashmara"]
+var travel_points: Array = ["ashmara_plaza"]
+var relationships: Dictionary = {}
+var abilities: Array = []
+var powers_used: int = 0
+var power_ready: Dictionary = {}
+var festivals_seen: Array = []
+var current_region: String = "ashmara"
+var pending_region: String = ""
+var current_power: String = ""
+
 # --- phase 5: property, production and the village economy
 var house_level: int = 0
 var farm_expansion: int = 0
@@ -202,6 +224,9 @@ func _install_input() -> void:
 		"quick_save": [KEY_F5],
 		"quick_load": [KEY_F9],
 		"debug_event": [KEY_F8],
+		"map": [KEY_M],
+		"journal": [KEY_N],
+		"power": [KEY_Q],
 	}
 	for action: String in actions:
 		if InputMap.has_action(action):
@@ -336,7 +361,8 @@ func xp_needed() -> int:
 func add_xp(amount: int) -> void:
 	# Intelligence is a small, readable experience multiplier rather than a
 	# hidden stat: +4% per point above the starting three.
-	var gained := int(round(amount * (1.0 + maxi(0, intelligence() - 3) * 0.04)))
+	var gained := int(round(amount * (1.0 + maxi(0, intelligence() - 3) * 0.04
+		+ mentor_bonus())))
 	xp += maxi(1, gained)
 	while xp >= xp_needed():
 		xp -= xp_needed()
@@ -443,6 +469,10 @@ func renown_into_rank() -> int:
 func add_guild_xp(amount: int) -> void:
 	if amount <= 0:
 		return
+	# The Thunder Vigil is the village's renown festival: every point of guild
+	# renown earned that day counts a little further.
+	if String(festival_today().get("bonus", "")) == "renown":
+		amount += int(ceil(float(amount) * 0.25))
 	guild_xp += amount
 	quest_changed.emit()
 	if can_take_rank_exam() and exam.is_empty():
@@ -1166,6 +1196,22 @@ func control_reset() -> void:
 	visited_regions = {}
 	escort = {}
 	dungeon_id = ""
+	chapter = 1
+	chapters_seen = []
+	story_seen = []
+	lore_found = []
+	discovered_regions = ["ashmara"]
+	travel_points = ["ashmara_plaza"]
+	relationships = {}
+	for id: String in StoryDB.person_ids():
+		relationships[id] = {"points": 0, "talked_day": 0, "gifts": 0}
+	abilities = []
+	powers_used = 0
+	power_ready = {}
+	festivals_seen = []
+	current_region = "ashmara"
+	pending_region = ""
+	current_power = ""
 	_refresh_quest_board()
 
 
@@ -1294,6 +1340,352 @@ func crop_quality_item(crop_id: String, score: float) -> String:
 	return base
 
 
+# ------------------------------------------------------------------ story
+## Phase 7 campaign state. Chapters are gates: the world triggers a chapter
+## when its condition is met, and advancing pays the chapter's reward once.
+func chapter_info() -> Dictionary:
+	return StoryDB.chapter(chapter)
+
+
+func chapter_title() -> String:
+	return String(chapter_info().get("title", "Thunder Clapping"))
+
+
+func chapter_subtitle() -> String:
+	return String(chapter_info().get("subtitle", ""))
+
+
+func chapter_objective() -> String:
+	return String(chapter_info().get("objective", ""))
+
+
+func at_final_chapter() -> bool:
+	return chapter >= StoryDB.chapter_count()
+
+
+## Moves the campaign to `num`. Never goes backwards, never double-pays.
+func start_chapter(num: int) -> bool:
+	var target := clampi(num, 1, StoryDB.chapter_count())
+	if target <= chapter:
+		return false
+	var skipped := target - chapter
+	chapter = target
+	if not chapters_seen.has(chapter):
+		chapters_seen.append(chapter)
+	var info := chapter_info()
+	add_coins(int(info.get("reward_coins", 0)))
+	add_xp(int(info.get("reward_xp", 0)))
+	grant_chapter_powers()
+	var objective := chapter_objective()
+	if objective != "":
+		set_objective(objective)
+	chapter_changed.emit(chapter)
+	notify("Chapter %d: %s" % [chapter, chapter_title()])
+	return skipped > 0
+
+
+func advance_chapter() -> bool:
+	if at_final_chapter():
+		return false
+	return start_chapter(chapter + 1)
+
+
+## Unlocks every power whose story chapter has been reached.
+func grant_chapter_powers() -> Array:
+	var granted: Array = []
+	for p: Dictionary in StoryDB.POWERS:
+		if int(p.get("chapter", 99)) <= chapter and unlock_power(String(p["id"])):
+			granted.append(String(p["id"]))
+	return granted
+
+
+func mark_story_seen(beat_id: String) -> void:
+	if beat_id == "" or story_seen.has(beat_id):
+		return
+	story_seen.append(beat_id)
+
+
+func story_was_seen(beat_id: String) -> bool:
+	return story_seen.has(beat_id)
+
+
+# ----------------------------------------------------------------- regions
+func region_info(id: String) -> Dictionary:
+	return StoryDB.region(id)
+
+
+func region_label(id: String = "") -> String:
+	return StoryDB.region_name(id if id != "" else current_region)
+
+
+func region_known(id: String) -> bool:
+	return discovered_regions.has(id)
+
+
+func discover_region(id: String) -> bool:
+	if StoryDB.region(id).is_empty() or discovered_regions.has(id):
+		return false
+	discovered_regions.append(id)
+	var data := StoryDB.region(id)
+	var point := String(data.get("travel_point", ""))
+	if point != "":
+		unlock_travel_point(point)
+	add_guild_xp(15)
+	region_discovered.emit(id)
+	notify("Region discovered: %s" % String(data.get("name", id)))
+	return true
+
+
+func travel_point_unlocked(id: String) -> bool:
+	return travel_points.has(id)
+
+
+func unlock_travel_point(id: String) -> bool:
+	if id == "" or travel_points.has(id):
+		return false
+	travel_points.append(id)
+	notify("Waystone found: %s" % id.replace("_", " ").capitalize())
+	return true
+
+
+func region_gate_open(id: String) -> bool:
+	var gate := StoryDB.region_gate(id)
+	if gate.has("chapter") and chapter < int(gate["chapter"]):
+		return false
+	if gate.has("rank") and guild_rank < int(gate["rank"]):
+		return false
+	return true
+
+
+func region_gate_reason(id: String) -> String:
+	var gate := StoryDB.region_gate(id)
+	if gate.has("chapter") and chapter < int(gate["chapter"]):
+		return "Chapter %d opens the road to %s." % [int(gate["chapter"]),
+			StoryDB.region_name(id)]
+	if gate.has("rank") and guild_rank < int(gate["rank"]):
+		return "The gate at %s asks for rank %s or better." % [StoryDB.region_name(id),
+			QuestDB.rank_letter(int(gate["rank"]))]
+	return ""
+
+
+## Sets the destination for the region scene. The caller owns the scene
+## transition so the save is never left pointing at an unloaded map.
+func fast_travel(id: String) -> bool:
+	var data := StoryDB.region(id)
+	if data.is_empty() or not bool(data.get("playable", false)):
+		return false
+	if not region_known(id):
+		notify("You have not found a way to %s yet." % StoryDB.region_name(id))
+		return false
+	if not travel_point_unlocked(String(data.get("travel_point", ""))):
+		notify("Find the waystone at %s first." % StoryDB.region_name(id))
+		return false
+	if not region_gate_open(id):
+		notify(region_gate_reason(id))
+		return false
+	pending_region = id
+	return true
+
+
+func take_pending_region() -> String:
+	var id := pending_region
+	pending_region = ""
+	return id
+
+
+# -------------------------------------------------------------------- lore
+func lore_known(id: String) -> bool:
+	return lore_found.has(id)
+
+
+func discover_lore(id: String) -> bool:
+	var entry := StoryDB.lore(id)
+	if entry.is_empty() or lore_found.has(id):
+		return false
+	lore_found.append(id)
+	add_guild_xp(10)
+	lore_added.emit(id)
+	notify("%s added to the journal." % String(entry.get("title", "Lore")))
+	return true
+
+
+func lore_count() -> int:
+	return lore_found.size()
+
+
+func inscriptions_read() -> int:
+	var total := 0
+	for id: String in StoryDB.inscription_ids():
+		if lore_found.has(id):
+			total += 1
+	return total
+
+
+# ----------------------------------------------------------- relationships
+func relationship_points(id: String) -> int:
+	var entry: Dictionary = relationships.get(id, {})
+	return clampi(int(entry.get("points", 0)), 0, 100)
+
+
+func relationship_level(id: String) -> int:
+	return StoryDB.relationship_level(relationship_points(id))
+
+
+func relationship_name(id: String) -> String:
+	return StoryDB.relationship_name(relationship_points(id))
+
+
+func add_affection(id: String, amount: int) -> int:
+	if amount <= 0 or StoryDB.person(id).is_empty():
+		return relationship_level(id)
+	var before := relationship_level(id)
+	var entry: Dictionary = (relationships.get(id, {}) as Dictionary).duplicate(true)
+	entry["points"] = clampi(int(entry.get("points", 0)) + amount, 0, 100)
+	relationships[id] = entry
+	var after := relationship_level(id)
+	if after > before:
+		notify("%s now counts you a %s." % [String(StoryDB.person(id).get("name", id)),
+			relationship_name(id)])
+		relationship_changed.emit(id, after)
+	return after
+
+
+## Talking deepens a friendship once per day per person.
+func greet(id: String) -> bool:
+	var entry: Dictionary = (relationships.get(id, {}) as Dictionary).duplicate(true)
+	if int(entry.get("talked_day", 0)) >= day:
+		return false
+	entry["talked_day"] = day
+	relationships[id] = entry
+	add_affection(id, int(StoryDB.RELATIONSHIP_POINTS.get("greeting", 2)))
+	return true
+
+
+func gift(id: String, item_id: String) -> bool:
+	if item_count(item_id) <= 0 or StoryDB.person(id).is_empty():
+		return false
+	if not remove_item(item_id, 1):
+		return false
+	var liked: bool = StoryDB.likes(id).has(item_id)
+	var entry: Dictionary = (relationships.get(id, {}) as Dictionary).duplicate(true)
+	entry["gifts"] = int(entry.get("gifts", 0)) + 1
+	relationships[id] = entry
+	var points := int(StoryDB.RELATIONSHIP_POINTS.get("gift", 8)) * (2 if liked else 1)
+	if String(festival_today().get("bonus", "")) == "gift":
+		points += int(StoryDB.RELATIONSHIP_POINTS.get("festival", 10))
+	add_affection(id, points)
+	Audio.play_sfx("pickup", 0.05, 0.7)
+	notify("Gave %s to %s." % [ItemDB.display_name(item_id),
+		String(StoryDB.person(id).get("name", id))])
+	return true
+
+
+func gift_line(id: String) -> String:
+	return String(StoryDB.person(id).get("gift_line", "Thank you."))
+
+
+## Rafi's friendship lowers his prices; nobody else trades.
+func shop_discount() -> float:
+	return StoryDB.discount_for_level(relationship_level("rafi"))
+
+
+func mentor_bonus() -> float:
+	## Talukdar's tutelage is a small, honest experience bonus.
+	return 0.0 + float(relationship_level("talukdar")) * 0.02
+
+
+# ------------------------------------------------------------------ powers
+func power_unlocked(id: String) -> bool:
+	return abilities.has(id)
+
+
+func power_info(id: String) -> Dictionary:
+	return StoryDB.power(id)
+
+
+func unlock_power(id: String) -> bool:
+	if StoryDB.power(id).is_empty() or abilities.has(id):
+		return false
+	abilities.append(id)
+	if current_power == "":
+		current_power = id
+	power_unlocked_signal(id)
+	return true
+
+
+func power_unlocked_signal(id: String) -> void:
+	var info := StoryDB.power(id)
+	power_gained.emit(id)
+	notify("Storm power unlocked: %s" % String(info.get("name", id)))
+
+
+func set_power_used(label: String) -> void:
+	if label != "":
+		notify("%s crackles through him." % label)
+
+
+func power_cooling(id: String) -> bool:
+	return float(power_ready.get(id, 0.0)) > _clock_minutes()
+
+
+func power_cooldown_left(id: String) -> int:
+	return maxi(0, ceili(float(power_ready.get(id, 0.0)) - _clock_minutes()))
+
+
+func _clock_minutes() -> float:
+	return float(maxi(1, day) - 1) * 1440.0 + time_of_day
+
+
+## The single entry point the player calls. Applies the cooldown and, when a
+## stamina pool is supplied, refuses the cast rather than going negative.
+func use_power(id: String, stamina_available: float = -1.0) -> Dictionary:
+	var info := StoryDB.power(id)
+	if info.is_empty():
+		return {"ok": false, "reason": "unknown"}
+	if not power_unlocked(id):
+		return {"ok": false, "reason": "locked"}
+	if power_cooling(id):
+		return {"ok": false, "reason": "cooldown", "left": power_cooldown_left(id)}
+	var cost := float(info.get("stamina", 0.0))
+	var pool := stamina_available if stamina_available >= 0.0 else player_stamina
+	if pool < cost:
+		return {"ok": false, "reason": "stamina"}
+	if stamina_available >= 0.0:
+		player_stamina = maxf(0.0, player_stamina - cost)
+	power_ready[id] = _clock_minutes() + float(info.get("cooldown", 60.0))
+	powers_used += 1
+	var dmg := float(info.get("damage", 0.0))
+	if dmg > 0.0:
+		# Levels add a little, but the ability never out-scales a good weapon.
+		dmg += float(level) * 0.8
+	return {"ok": true, "kind": String(info.get("kind", "burst")),
+		"damage": dmg, "radius": float(info.get("radius", 96.0)),
+		"cost": cost, "name": String(info.get("name", id))}
+
+
+# ---------------------------------------------------------------- festivals
+func festival_today() -> Dictionary:
+	return StoryDB.festival_for(season(), season_day())
+
+
+func festival_name() -> String:
+	return String(festival_today().get("name", ""))
+
+
+func festival_was_seen(id: String) -> bool:
+	return festivals_seen.has(id)
+
+
+func mark_festival(id: String) -> void:
+	if id == "" or festivals_seen.has(id):
+		return
+	festivals_seen.append(id)
+
+
+func region_label_for(id: String) -> String:
+	return StoryDB.region_name(id)
+
+
 # ---------------------------------------------------------------- calendar
 func _advance_day() -> void:
 	day += 1
@@ -1313,6 +1705,11 @@ func _advance_day() -> void:
 	property_changed.emit()
 	market_changed.emit()
 	notify("Day %d - %s" % [day, season_name()])
+	var fest := festival_today()
+	if not fest.is_empty() and not festival_was_seen(String(fest["id"])):
+		mark_festival(String(fest["id"]))
+		festival_started.emit(String(fest["id"]))
+		notify("Festival: %s" % String(fest.get("name", "")))
 
 
 func _roll_weather() -> void:
@@ -1502,12 +1899,27 @@ func fulfil_order(order_id: String) -> bool:
 
 
 # ------------------------------------------------------------ village market
+## Rafi's friendship is a real, visible discount at the stall. The Harvest
+## Bell festival adds a small extra markdown for the day.
 func market_price_buy(id: String) -> int:
-	return VillageMarket.buy_price(market, id)
+	var base := VillageMarket.buy_price(market, id)
+	if base <= 0:
+		return base
+	var factor := shop_discount()
+	if String(festival_today().get("bonus", "")) == "discount":
+		factor *= 0.95
+	return maxi(1, int(round(float(base) * factor)))
 
 
 func market_price_sell(id: String) -> int:
-	return VillageMarket.sell_price(market, id)
+	var base := VillageMarket.sell_price(market, id)
+	if base <= 0:
+		return base
+	# The Harvest Bell pays a quarter more for crops for one day.
+	if String(festival_today().get("bonus", "")) == "crop_price" \
+			and ItemDB.get_item(id).get("kind", "") == "crop":
+		return int(round(float(base) * 1.25))
+	return base
 
 
 func market_stock(id: String) -> int:
@@ -1955,6 +2367,19 @@ func get_save_data() -> Dictionary:
 		"pending_defense": pending_defense.duplicate(true),
 		"visited_regions": visited_regions.duplicate(true),
 		"escort": escort.duplicate(true),
+		"chapter": chapter,
+		"chapters_seen": chapters_seen.duplicate(),
+		"story_seen": story_seen.duplicate(),
+		"lore_found": lore_found.duplicate(),
+		"discovered_regions": discovered_regions.duplicate(),
+		"travel_points": travel_points.duplicate(),
+		"relationships": relationships.duplicate(true),
+		"abilities": abilities.duplicate(),
+		"powers_used": powers_used,
+		"power_ready": power_ready.duplicate(true),
+		"festivals_seen": festivals_seen.duplicate(),
+		"current_region": current_region,
+		"current_power": current_power,
 	}
 
 
@@ -1963,9 +2388,57 @@ func _string_list(raw: Variant) -> Array:
 	if typeof(raw) != TYPE_ARRAY:
 		return out
 	for value: Variant in raw:
-		var text := String(value)
+		# str() rather than String(): a boxed String inside an untyped Array is
+		# rejected by the String() constructor in this engine build.
+		var text := str(value)
 		if text != "" and not out.has(text):
 			out.append(text)
+	return out
+
+
+## Keeps only identifiers that still exist in the current data tables, so an
+## old or hand-edited save can never point at a removed region or power.
+func _valid_id_list(raw: Variant, valid: Array) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for value: Variant in raw:
+		var text := str(value)
+		if valid.has(text) and not out.has(text):
+			out.append(text)
+	return out
+
+
+func _sanitize_relationships(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	for id: String in StoryDB.person_ids():
+		out[id] = {"points": 0, "talked_day": 0, "gifts": 0}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var data: Dictionary = raw
+	for id: String in StoryDB.person_ids():
+		if not data.has(id) or typeof(data[id]) != TYPE_DICTIONARY:
+			continue
+		var entry: Dictionary = data[id]
+		out[id] = {
+			"points": clampi(int(entry.get("points", 0)), 0, 100),
+			"talked_day": maxi(0, int(entry.get("talked_day", 0))),
+			"gifts": maxi(0, int(entry.get("gifts", 0))),
+		}
+	return out
+
+
+func _sanitize_power_ready(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	var data: Dictionary = raw
+	var ceiling := _clock_minutes() + 240.0
+	for id: String in StoryDB.power_ids():
+		if not data.has(id):
+			continue
+		var at := float(data[id]) if typeof(data[id]) in [TYPE_INT, TYPE_FLOAT] else 0.0
+		out[id] = clampf(at, 0.0, ceiling)
 	return out
 
 
@@ -2088,9 +2561,9 @@ func apply_save_data(d: Dictionary) -> void:
 	titles = _string_list(d.get("titles", []))
 	if titles.is_empty():
 		titles = ["storm_touched"]
-	active_title = String(d.get("active_title", "storm_touched"))
+	active_title = str(d.get("active_title", "storm_touched"))
 	if not titles.has(active_title):
-		active_title = String(titles[0])
+		active_title = str(titles[0])
 	reputation = {}
 	for region: String in QuestDB.REGIONS:
 		reputation[region] = 0
@@ -2106,6 +2579,32 @@ func apply_save_data(d: Dictionary) -> void:
 	pending_defense = d.get("pending_defense", {}).duplicate(true)
 	visited_regions = d.get("visited_regions", {}).duplicate(true)
 	escort = d.get("escort", {}).duplicate(true)
+	chapter = clampi(int(d.get("chapter", 1)), 1, StoryDB.chapter_count())
+	chapters_seen = []
+	for value: Variant in d.get("chapters_seen", []):
+		var seen_chapter := clampi(int(value), 1, StoryDB.chapter_count())
+		if not chapters_seen.has(seen_chapter):
+			chapters_seen.append(seen_chapter)
+	story_seen = _string_list(d.get("story_seen", []))
+	lore_found = _valid_id_list(d.get("lore_found", []), StoryDB.lore_ids())
+	discovered_regions = _valid_id_list(d.get("discovered_regions", []),
+		StoryDB.region_ids())
+	if not discovered_regions.has("ashmara"):
+		discovered_regions.push_front("ashmara")
+	travel_points = _string_list(d.get("travel_points", []))
+	if travel_points.is_empty():
+		travel_points = ["ashmara_plaza"]
+	relationships = _sanitize_relationships(d.get("relationships", {}))
+	abilities = _valid_id_list(d.get("abilities", []), StoryDB.power_ids())
+	powers_used = maxi(0, int(d.get("powers_used", 0)))
+	power_ready = _sanitize_power_ready(d.get("power_ready", {}))
+	festivals_seen = _string_list(d.get("festivals_seen", []))
+	current_region = str(d.get("current_region", "ashmara"))
+	if StoryDB.region(current_region).is_empty():
+		current_region = "ashmara"
+	current_power = str(d.get("current_power", ""))
+	if not abilities.has(current_power):
+		current_power = str(abilities[0]) if not abilities.is_empty() else ""
 	# Rebuild the board from the restored rank/day so offers match the save.
 	_refresh_quest_board()
 	attributes_changed.emit()

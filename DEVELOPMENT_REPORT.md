@@ -603,7 +603,84 @@ unknown quest and negative-stat payloads and assert each is rejected without dis
   and respawn pacing; schedules observed across a full day; and whether the multi-season economy
   remains interesting rather than merely bounded.
 
-## 14. Repository state
+## 14. Phase 7 — world expansion, isekai storyline and immersion
+
+### Data first, scenes second
+
+The whole phase hangs off `src/core/story_db.gd`, a static description of the seven chapters and
+their cinematic beats, three powers, seven regions with terrain/tint/props/monsters/resources/
+weather/music, gates, twelve lore entries (three of them inscriptions), four festivals and six
+relationship profiles. `Game` owns only what the player has done: chapter, seen chapters, discovered
+regions, waystones, lore, powers and cooldowns, relationship points and festivals seen. Because the
+data is static, saves can always be validated against it, and the tests can walk every chapter and
+region without loading a scene.
+
+### One region builder instead of five custom maps
+
+`RegionBuilder` produces a 48 × 34 map from a zone recipe (swamp, frost, ember, ruins, city):
+borders, a trail from the spawn to a landmark, layered ground/overlay painting with per-zone tiles,
+water collision, prop scatter, resource nodes, monster spots and named anchors (waystone, exit,
+spawn, lore, secret, puzzle, region). `region.gd` then wires the same HUD, dialogue, inventory,
+weather, music, map, journal and cutscene as the village, plus the region's stations: waystone
+discovery, an exit road, a lore stone, a hidden hollow, and the three-rune pillar puzzle in the
+ruins. The five playable regions therefore differ by recipe, palette, props, monsters, weather and
+sound rather than by hand-placed rooms; this was the deliberate answer to "complete a smaller number
+of polished regions rather than empty maps".
+
+### Cinematics that cannot trap the player
+
+`Cutscene` interprets beat dictionaries: `line` (speaker, portrait, expression, typewriter text),
+`narrator`, `banner`, `fade`, `flash`, `shake`, `sfx`, `wait`, `camera`, `weather`, `music`,
+`power`, `heartbeat` and `chapter`. Every cinematic saves and restores `player.controllable`, and
+`_exit_tree` does the same, so a scene change mid-scene cannot leave input locked. Skipping now
+finishes the scene immediately (`_aborted`) instead of waiting out the current hold; this was found
+by the new skip regression, which initially left control false for the length of a five-second
+beat. The prologue was rebuilt on the same engine: city card with rain and Ken Burns drift, the
+poverty captions, strike flash and shake, a blackout with heartbeat, the forest awakening, and then
+chapter 1's beats, all skippable with Space/Esc/E.
+
+### Powers, relationships and festivals
+
+Powers are data-driven and deliberately modest: Static Spark (chapter 2), Storm Sight (4) and
+Thunder Step (6) cost stamina, cool down in in-game minutes on the day clock, and deal
+`base + level × 0.8`. `use_power` refuses rather than going negative and reports the reason, which
+the player turns into a message. Relationships store points per person, capped at 100, with four
+tiers; `greet` is once per day, `gift` consumes one item and doubles liked items, and the world
+appends level-specific lines after the usual conversation. Talukdar's tier adds XP, Rafi's
+reduces buy prices to 97/94/90%, and the four festivals add renown, a market discount, crop prices
+or gift value for their day.
+
+### Bugs found and fixed while verifying
+
+- `Game.region_discovered` was both a signal and a function, which is a parse error; the query
+  became `region_known`.
+- `var expected := [2, 0, 1][_puzzle_step]` cannot infer a type; annotated as `int`.
+- In this engine build `String()` throws when handed a boxed String from an untyped Array or a
+  `titles[0]`-style lookup. Save sanitizers now use `str()` for list elements; the failure only
+  appeared with a deliberately corrupted payload, which is exactly the case sanitizers exist for.
+- Region chapter advancement was firing a cutscene behind the guild board and stealing control from
+  the panel tests; chapter 3/5/6 advances are now silent milestones, while 2, 4 and 7 keep their
+  cinematics. `_advance_chapter_to` is guarded against double triggers.
+- The HUD wallet was a fixed position and its new chapter line pushed off screen; it is now
+  anchored to the top-right. The map and journal labels wrap instead of stretching their panels past
+  the viewport, and Emberfall's ash reuses the snow emitter with a warm tint because the weather
+  system has no ash mode.
+
+### Verification
+
+- **1,833 checks, 0 failures** (was 1,227): 585 catalogue/gameplay Phase 7 checks plus six festival
+  bonus checks, on top of the preserved Phase 6 suite. `RESULT: PASS`, no `SCRIPT ERROR` and no
+  leak lines.
+- Clean `--import`, headless boot of the main scene, and a headless boot of `region.tscn` in all
+  five regions (with `--region=`) with no errors.
+- Nine windowed captures were taken from staged states and inspected: prologue card, village with
+  the chapter tracker, all five regions, world map and journal. The first pass exposed the clipped
+  wallet and stretched panels above, which were fixed and re-captured.
+- Not verified: a hand-played chapter 1–7 run, region pacing on foot, the cinematics watched in
+  motion (still captures only), and whether the storm powers feel balanced against weapons in real
+  fights.
+
+## 15. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

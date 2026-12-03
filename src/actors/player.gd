@@ -243,6 +243,118 @@ func _handle_actions(_delta: float) -> void:
 		_start_dodge()
 	elif Input.is_action_just_pressed("interact"):
 		_interact()
+	elif Input.is_action_just_pressed("power"):
+		_cast_power()
+
+
+## Storm powers are deliberately gated behind the campaign and paid for with
+## stamina and a long cooldown, so a sword is still the reliable answer.
+func _cast_power() -> void:
+	if Game.abilities.is_empty():
+		Game.notify("His hands are still only hands. The storm has not taught him yet.")
+		Audio.play_sfx("ui_back", 0.06, 0.5)
+		return
+	var id := Game.current_power
+	if id == "" or not Game.power_unlocked(id):
+		id = str(Game.abilities[0])
+	var result := Game.use_power(id, stamina)
+	if not bool(result.get("ok", false)):
+		match String(result.get("reason", "")):
+			"cooldown":
+				Game.notify("%s is still gathering: %d min." % [String(result.get("name", "Power")),
+					int(result.get("left", 0))])
+			"stamina":
+				Game.notify("Not enough stamina for that.")
+			_:
+				Game.notify("The storm will not answer that.")
+		Audio.play_sfx("ui_back", 0.06, 0.5)
+		return
+	stamina = maxf(0.0, stamina - float(result.get("cost", 0.0)))
+	stamina_changed.emit(stamina, Game.stamina_max())
+	_regen_delay = REGEN_DELAY
+	Audio.play_sfx("spark", 0.04, 0.9)
+	invulnerable = maxf(invulnerable, 0.35)
+	Game.set_power_used(String(result.get("name", "Storm power")))
+	match String(result.get("kind", "burst")):
+		"reveal":
+			_reveal_nearby(float(result.get("radius", 220.0)))
+		"dash":
+			_lightning_dash(facing, float(result.get("damage", 0.0)),
+				float(result.get("radius", 120.0)))
+		_:
+			_lightning_burst(float(result.get("damage", 0.0)),
+				float(result.get("radius", 96.0)))
+
+
+func _lightning_burst(damage: float, radius: float) -> void:
+	var hit := 0
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Enemy
+		if enemy == null or enemy.dead:
+			continue
+		if enemy.global_position.distance_to(global_position) > radius:
+			continue
+		enemy.receive_hit(damage, global_position, 120.0, true)
+		hit += 1
+	_bolt_fx(global_position, radius)
+	if hit > 0:
+		Game.notify("Static Spark arcs through %d enemies." % hit)
+	else:
+		Game.notify("Static Spark cracks over empty air.")
+
+
+func _lightning_dash(direction: Vector2, damage: float, radius: float) -> void:
+	var move := direction.normalized() * 92.0
+	var collision := move_and_collide(move)
+	if collision != null:
+		global_position -= direction.normalized() * 18.0
+	_lightning_burst(damage, radius)
+
+
+func _reveal_nearby(radius: float) -> void:
+	var found := 0
+	for node: Node in get_tree().get_nodes_in_group("interactable"):
+		var other := node as Node2D
+		if other == null:
+			continue
+		if other.global_position.distance_to(global_position) <= radius:
+			found += 1
+	var region := Game.current_region
+	var lore_still_hidden := false
+	var lore_id := String(StoryDB.region(region).get("lore", ""))
+	if lore_id != "" and not Game.lore_known(lore_id):
+		lore_still_hidden = true
+	_bolt_fx(global_position, radius * 0.6)
+	if lore_still_hidden:
+		Game.notify("Storm Sight: something written is close by. Look for the old stone.")
+	else:
+		Game.notify("Storm Sight: %d points of interest within reach." % found)
+
+
+func _bolt_fx(at: Vector2, radius: float) -> void:
+	var bolt := AnimatedSprite2D.new()
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	frames.add_animation("fx")
+	frames.set_animation_speed("fx", 18.0)
+	frames.set_animation_loop("fx", false)
+	var tex: Texture2D = load("res://assets/art/fx/power_bolt.png")
+	for i in 3:
+		var slice := AtlasTexture.new()
+		slice.atlas = tex
+		slice.region = Rect2(i * 64, 0, 64, 160)
+		frames.add_frame("fx", slice)
+	bolt.sprite_frames = frames
+	bolt.position = at + Vector2(0, -46)
+	bolt.z_index = 40
+	bolt.scale = Vector2(clampf(radius / 120.0, 0.7, 1.6), clampf(radius / 120.0, 0.7, 1.6))
+	get_parent().add_child(bolt)
+	bolt.play("fx")
+	bolt.animation_finished.connect(bolt.queue_free)
+	var cam := get_viewport().get_camera_2d()
+	if cam != null and cam.has_method("shake"):
+		cam.call("shake", 3.0, 0.35)
+	Router.flash(Color(0.72, 0.86, 1.0, 0.35), 0.18)
 
 
 func _start_attack(kind: String) -> void:

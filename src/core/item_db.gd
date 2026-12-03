@@ -130,6 +130,21 @@ const BASE_ITEMS := {
 		"slot": "armor", "defense": 7.0, "rare": true},
 	"expedition_cloak": {"name": "Expedition Cloak", "buy": 0, "sell": 120,
 		"kind": "armor", "slot": "armor", "defense": 4.0, "rare": true},
+	# Phase 7: regional materials from the far roads and the gear they forge.
+	"bog_pearl": {"name": "Bog Pearl", "buy": 0, "sell": 42,
+		"kind": "material", "rare": true},
+	"frost_shard": {"name": "Frost Shard", "buy": 0, "sell": 46,
+		"kind": "material", "rare": true},
+	"ember_core": {"name": "Ember Core", "buy": 0, "sell": 50,
+		"kind": "material", "rare": true},
+	"rune_fragment": {"name": "Rune Fragment", "buy": 0, "sell": 64,
+		"kind": "material", "rare": true},
+	"capital_seal": {"name": "Capital Seal", "buy": 0, "sell": 78,
+		"kind": "material", "rare": true},
+	"stormfang": {"name": "Stormfang", "buy": 0, "sell": 360, "kind": "weapon",
+		"slot": "weapon", "attack": 15.5, "style": "sword", "rare": true},
+	"wayfarer_coat": {"name": "Wayfarer Coat", "buy": 0, "sell": 220,
+		"kind": "armor", "slot": "armor", "defense": 6.0, "rare": true},
 }
 
 ## Combat styles. Every weapon maps to one of these profiles; fists are the
@@ -255,6 +270,14 @@ const RECIPES := [
 	{"id": "wraith_blade", "name": "Forge Wraith Blade", "station": "forge", "level": 5,
 	 "cost": {"wraith_essence": 3, "ingot": 5, "ancient_relic": 1}, "out": 1,
 	 "desc": "A blade that hums near the dead: +14 attack."},
+	# Phase 7: the far regions pay for the last tier of gear. Stormfang is the
+	# reward for surviving Frostveil and Thunder cores, not for farming slimes.
+	{"id": "wayfarer_coat", "name": "Stitch Wayfarer Coat", "station": "workbench",
+	 "level": 4, "cost": {"beast_hide": 4, "ember_core": 1, "fiber_fine": 3},
+	 "out": 1, "desc": "Ash-cured travel leather: +6 defence."},
+	{"id": "stormfang", "name": "Forge Stormfang", "station": "forge", "level": 6,
+	 "cost": {"thunder_core": 1, "frost_shard": 2, "ingot": 4}, "out": 1,
+	 "desc": "Storm iron that answers the weather: +15 attack."},
 ]
 
 const STATION_NAMES := {"workbench": "Workbench", "kitchen": "Kitchen",
