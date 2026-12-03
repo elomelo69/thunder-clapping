@@ -18,10 +18,10 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run after the stability patch:
+Latest run after the Phase 3 graphics and environment pass:
 
 ```
-checks: 180   failures: 0
+checks: 206   failures: 0
   state      21
   content    44
   assets      9
@@ -30,11 +30,13 @@ checks: 180   failures: 0
   economy     2
   guild       6
   save        9
-  patch      21
-  expansion  26
-  world      18
+  patch      32
+  expansion  37
+  world      25
 RESULT: PASS
 ```
+
+No `SCRIPT ERROR`, `ObjectDB instances were leaked` or RID-leak lines are printed at exit.
 
 The runner prints `RESULT: PASS` and quits with status 0 on success, or lists each failed check and
 quits with status 1. It runs as a normal scene, so autoloads, physics and rendering servers are
@@ -53,11 +55,42 @@ quitting so stopped playbacks are released deterministically.
 | Economy | 2 | supply contract delivery consumes goods and pays coins |
 | Guild | 6 | five commissions posted, accept, single-active rule, kill tracking, turn-in, guild XP, active id cleared |
 | Save | 9 | write, coin/inventory/flag/death/equipment/position restoration, deletion |
-| Patch (new) | 21 | fresh-install volume defaults (35% music, 50% effects), preservation of existing audio preferences, settings round-trip, applied music dB, save round-trip on a temporary path, backup rotation, corrupt-main fallback, corrupt-without-backup rejection, incomplete payload rejection, newer-schema rejection, cleanup of main and backup |
-| Expansion | 26 | rank F start and E at 150 XP, equipment bonuses, irrigation purchase and no double-buy, gathering commission flow, tool animations, receptionist sprite, prologue scene, goblin loot, fantasy prop metadata |
-| World | 18 | 14 plots, player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, receptionist spawn, ambient layer, shop/notice/craft/inventory/guild panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
+| Patch | 32 | fresh-install volume defaults (35% music, 50% effects), preservation of existing audio preferences, settings round-trip, applied music dB, save round-trip on a temporary path, backup rotation, corrupt-main fallback, corrupt-without-backup rejection, incomplete payload rejection, newer-schema rejection, cleanup of main and backup |
+| Expansion | 37 | rank F start and E at 150 XP, equipment bonuses, irrigation purchase and no double-buy, gathering commission flow, tool animations, receptionist sprite, prologue scene, goblin loot, fantasy prop metadata |
+| World | 25 | 14 plots, player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, camera limits, five-raider raid wave, receptionist spawn, ambient layer, shop/notice/craft/inventory/guild panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
 
-Total: 180.
+Total: 206.
+
+### Phase 3 regression additions
+
+Ten checks were added by the Phase 3 pass on top of the twenty-six that the stability patch had
+already added:
+
+- **Active commissions survive midnight (7 checks).** Accept a commission, bank partial hunt
+  progress, advance the day, then assert the commission is still resolvable, keeps its id and its
+  kill count, remains turn-inable and pays out; the new day still posts a full board. This covers the
+  bug where `_refresh_commissions()` rebuilt the list at midnight and orphaned
+  `active_commission_id`, which blocked every later commission.
+- **Movement-lock release (4 checks).** With a panel open or dialogue active, `_release_movement()`
+  must not hand control back; once both are closed it must. This covers the dialogue handlers that
+  re-enabled movement underneath an open guild board.
+- **New environment assets (6 checks).** Metadata for the bench, flower box, wood stack, gate,
+  lantern and cottage props; the lantern is a three-frame animated prop; the rain splash effect and
+  first-stage art for all three crops exist on disk.
+
+Group totals move from 180 to 206 (patch 21 → 32, expansion 26 → 37, world 18 → 25).
+
+### Screenshots
+
+Before/after gameplay frames were captured with the built-in `--shot` mode and are stored in
+`docs/screenshots/`:
+
+- `before_village.png` / `after_village.png`
+- `before_farm.png` / `after_farm.png`
+- `before_guild.png` / `after_guild.png`
+- `before_pond.png` / `after_pond.png`
+
+They are direct viewport captures from the running game, not mock-ups.
 
 ### Stability patch checks
 

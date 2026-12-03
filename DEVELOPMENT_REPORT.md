@@ -236,7 +236,90 @@ Audited the playable v0.8.0 build before expanding further, with a recoverable c
 `src/world/world.gd`, `world_builder.gd`, `tests/test_runner.gd`, plus this report and
 `TEST_REPORT.md`.
 
-## 10. Repository state
+## 10. Phase 3 — graphics and environment overhaul
+
+The visual layer was rebuilt from the generators rather than patched over: every tile, prop,
+character sheet and weather effect is still produced by `tools/gen_world.py`,
+`tools/gen_fantasy_art.py` and `tools/gen_actors.py`, so the whole look can be reproduced and
+edited in one place. Nothing was downloaded; all new art is original code-drawn work.
+
+### Visual direction
+
+- A single warm, slightly desaturated palette now drives terrain, props and characters
+  (moss greens, clay reds, warm timber, teal water) so the village and forest share one identity.
+- Consistent pixel density: 32 px terrain, 48 px characters, 64 px boss, with 1 px dark outlines
+  reserved for interactive props and actors and no outlines on terrain.
+- Depth comes from layering: dark ground shadow, then body, then lit crown, then rim highlights.
+  Trees, bushes, boulders, roofs and walls all use the same three-tone ramp plus a lit top-left.
+
+### Ashmara village
+
+- Cottages were redesigned as plaster-and-timber houses on stone footings, with shuttered lit
+  windows, flower boxes, a chimney with smoke, tiled or thatched roofs and moss.
+- The guild hall now has a coursed stone base, steps, arched double doors, shuttered windows,
+  a tiled roof with barge boards, gable banners, a carved sign and lanterns.
+- The market stall gained a scalloped awning, hanging produce strings, baskets, a sack and a crate.
+- New props: village bench, flower planter, stacked firewood, field gate, and a three-frame
+  animated lantern that casts a warm `PointLight2D` at night.
+- The builder now decorates the plaza and guild forecourt: lantern posts along the roads, fence
+  runs framing the square, benches, planters, wood stacks, barrels and signage; the pond gained
+  reeds, rocks, flowers and shrubs.
+
+### Forest and farming
+
+- Grass, dirt, cobble, water, foam, fringe and cliff tiles were redrawn: layered tonal patches,
+  blade clumps, wheel ruts with embedded stones, animated ripple bands with glints, and a soft
+  shoreline instead of a dotted edge.
+- Trees gained visible limbs, root flare, hanging vines and a re-seeded canopy per wind frame, so
+  neighbouring trees no longer share one silhouette. Boulders are faceted with moss; bushes carry
+  berries; stumps show growth rings.
+- Soil was reworked twice: the first pass left repeating furrow lines that tiled into a woven mat,
+  and a per-tile border that made the field read as a crate lid. The final version uses broken
+  clods, straw and a shaded lower lip only, with no per-tile outline.
+- Crops now show distinct growth: rice thickens into splayed blades and bends under golden ears,
+  carrots build feathered tops and orange shoulders, cabbage grows from a seed leaf through
+  wrapper leaves to a tight head.
+
+### Lighting and atmosphere
+
+- Day/night grading moved to eleven hand-picked keyframes: blue hour, warm sunrise, neutral noon,
+  amber sunset, purple dusk and deep night, with separate rain, storm and fog tints.
+- Rain now spawns ground splashes as well as streaks; storms keep the existing lightning flash that
+  briefly lifts the canvas modulate. Fog, drifting leaves and night fireflies are unchanged in
+  behaviour but read better against the new palettes.
+- Rendering stays on GL Compatibility with `CanvasModulate` only, no blur or post-processing, so
+  pixels remain crisp.
+
+### Characters
+
+- The player palette was warmed (ivory cloth, deeper red sash) and the rig gained a belt buckle,
+  cloth folds, boot soles with a toe catch-light, a shinier satchel flap, hairline strands, brows,
+  cheek warmth and a rim light along the skull.
+- NPC and monster sheets inherit the same rig improvements, so the farmer, merchant, receptionist,
+  goblins, ogre and Gorehorn all gained definition without changing their silhouettes or frames.
+
+### Stability fixes carried in this pass
+
+- **Commissions across midnight.** `Game._refresh_commissions()` now carries the accepted commission
+  into the new day's board instead of clearing the list and orphaning `active_commission_id`.
+  Progress, id and turn-in all survive the rollover; a full fresh board is posted alongside it.
+- **Movement locks.** `World._release_movement()` only returns control when no panel is visible and
+  no dialogue is running. `_talk_to`, `_guildmaster`, `_receptionist` and `_on_panel_closed` now use
+  it, which stops the player walking around behind an open guild board.
+
+### Verification
+
+- **206 checks, 0 failures** (was 180); the ten new Phase 3 checks are described in
+  `TEST_REPORT.md`, and no script errors or leaks are printed at exit.
+- Import, headless suite and four windowed `--shot` runs (village, farm, guild, pond) all completed.
+  Before/after frames are committed under `docs/screenshots/`.
+- Save schema is unchanged (`SAVE_VERSION = 2`), so existing saves still load; collisions, walkable
+  paths, farm plots, NPC placement, guild registration and economy are untouched by the new props.
+- Not verified: a full input-driven playthrough after the art pass, audio listening, fullscreen
+  toggling and controller input. New props are decorative or small colliders; no gameplay metric
+  was measured beyond the automated checks.
+
+## 11. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

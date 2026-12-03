@@ -118,12 +118,17 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-180 automated checks cover autoload registration, game state, content data, generated assets,
+206 automated checks cover autoload registration, game state, content data, generated assets,
 combat (including player death), farming, economy, F–S guild commissions (hunts and deliveries),
-equipment, irrigation, save reliability (backup and corrupt-file handling), settings defaults and
-persistence, movement, guild registration, panel construction and full world assembly. The runner
-exits 0 on success, 1 on failure.
-See `TEST_REPORT.md` for the latest results and what is not covered.
+commissions surviving midnight, equipment, irrigation, save reliability (backup and corrupt-file
+handling), settings defaults and persistence, movement, guild registration, panel and dialogue
+movement locks, panel construction and full world assembly. The runner exits 0 on success, 1 on
+failure. See `TEST_REPORT.md` for the latest results and what is not covered.
+
+## Screenshots
+
+Before/after gameplay frames from the Phase 3 graphics pass are in `docs/screenshots/`:
+`before_*.png` were captured before the overhaul, `after_*.png` with it.
 
 ## Documentation
 

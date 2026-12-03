@@ -13,6 +13,8 @@ included. The only third-party files are the font and the engine itself.
 | Trophies, leather vest, leaf particle | `assets/art/ui/items/*.png`, `assets/art/fx/leaf.png` | `tools/gen_fantasy_art.py`, `tools/gen_world.py` | Original work |
 | Animated water frames | `assets/art/tiles/water.png` | `tools/gen_world.py` | Original work |
 | Terrain tiles, props, FX, UI atlases | `assets/art/tiles/`, `props/`, `fx/`, `ui/` | `tools/gen_world.py` | Original work |
+| Village bench, flower planter, wood stack, field gate, animated lantern frames | `assets/art/props/bench.png`, `flowerbox.png`, `wood_stack.png`, `gate.png`, `lantern_*.png` | `tools/gen_world.py` | Original work |
+| Rain splash particle | `assets/art/fx/splash.png` | `tools/gen_world.py` | Original work |
 | Crops, soil, scarecrow, market, board, workbench, guild hall, item icons | `assets/art/crops/`, `assets/art/ui/items/`, `assets/art/props/` | `tools/gen_fantasy_art.py` | Original work |
 | Music, ambience, SFX | `assets/audio/**/*.wav` | `tools/gen_audio.py` | Original work |
 | Font | `assets/fonts/PressStart2P-Regular.ttf` | CodeMan38 / Google Fonts | SIL Open Font License 1.1 (`assets/fonts/OFL.txt`) |
@@ -20,7 +22,7 @@ included. The only third-party files are the font and the engine itself.
 
 ## Notes on generated content
 
-No third-party art or audio was downloaded during the expansion pass. The requested asset sites
+No third-party art or audio was downloaded during the expansion or Phase 3 graphics passes. The requested asset sites
 (itch.io, OpenGameArt, Kenney) were not needed: the existing procedural pipeline already provides a
 single consistent visual style, and keeping everything code-generated avoids licence mixing and
 attribution gaps. If external packs are added later, record each pack, its author, its licence and
@@ -28,6 +30,8 @@ any modifications in this file before committing.
 
 - The generators are deterministic: they seed their own RNG per file, so re-running them produces
   the same assets (modulo deliberate code changes).
+- The Phase 3 overhaul changed only the drawing code and the regenerated PNGs; no new pack, font,
+  texture or sample entered the repository.
 - Actors are drawn from a single skeletal rig (48 px cell, 8 directions, idle / walk / run / punch /
   kick / dodge / hurt / death). The same rig produces the player, NPCs and monsters with different
   proportions and palettes.

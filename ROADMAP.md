@@ -47,7 +47,7 @@ adventure direction only.
 
 ## Milestone 6 — Verification and documentation (done)
 
-- [x] Headless integration suite (180 checks) covering autoloads, state, data, assets, combat,
+- [x] Headless integration suite (206 checks) covering autoloads, state, data, assets, combat,
       farming, economy, guild, equipment, save reliability, settings, movement and world assembly.
 - [x] Visual QA of the village and farm via captured frames; fixed depth sorting, plaza layout,
       empty objective panel and missing icon.
@@ -77,6 +77,23 @@ adventure direction only.
 - [x] Hardened saves: atomic writes, rotated backup, schema validation, corrupt-file fallback and
       a real save on "Save & Main Menu".
 - [x] Lowered default audio to 35% music / 50% effects while preserving existing settings.
+
+## Phase 3 — graphics and environment overhaul (done)
+
+- [x] Unified palette and pixel density across terrain, props and characters; layered lighting
+      built on a three-tone ramp plus a lit top-left.
+- [x] Ashmara redesign: plaster-and-timber cottages with shutters and flower boxes, a rebuilt guild
+      hall, a scalloped market awning, and a decorated plaza with lanterns, fences, benches, planters
+      and signage.
+- [x] Forest and farm art: layered grass and dirt, animated water with glints, soft shorelines,
+      faceted boulders, re-seeded tree canopies, reworked soil and three distinct crop growth sets.
+- [x] Lighting and weather: eleven-keyframe day/night grading, warm rain and storm tints, rain
+      splashes, and lantern light pools at night.
+- [x] Character polish: warmer player palette, belt buckle, cloth folds, boot soles, hair strands,
+      brows and rim light, shared with NPC and monster sheets.
+- [x] Fixed active guild commissions being wiped at midnight and the dialogue-driven movement-lock
+      conflict; both covered by regression checks.
+- [x] 206 automated checks passing, before/after screenshots in `docs/screenshots/`, reports updated.
 
 ## Next — deepening the life sim
 
