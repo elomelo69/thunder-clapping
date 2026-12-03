@@ -34,13 +34,13 @@ def light(c, f):
 
 
 PLAYER_PAL = {
-    "skin": (222, 168, 116, 255), "skin_sh": (172, 118, 80, 255),
-    "hair": (32, 28, 34, 255), "hair_sh": (20, 18, 24, 255),
-    "cloth": (214, 210, 190, 255), "cloth_hi": (240, 236, 220, 255),
-    "pants": (84, 76, 64, 255), "pants_hi": (112, 102, 86, 255),
-    "boot": (104, 76, 52, 255), "boot_hi": (140, 106, 74, 255),
-    "accent": (122, 66, 52, 255), "accent_hi": (172, 104, 78, 255),
-    "metal": (168, 178, 190, 255),
+    "skin": (226, 176, 126, 255), "skin_sh": (176, 122, 84, 255),
+    "hair": (30, 27, 36, 255), "hair_sh": (18, 16, 24, 255),
+    "cloth": (224, 218, 200, 255), "cloth_hi": (248, 244, 228, 255),
+    "pants": (82, 74, 68, 255), "pants_hi": (112, 102, 92, 255),
+    "boot": (108, 78, 52, 255), "boot_hi": (148, 112, 78, 255),
+    "accent": (150, 58, 48, 255), "accent_hi": (200, 96, 74, 255),
+    "metal": (176, 184, 196, 255),
 }
 
 GOBLIN_PAL = {
@@ -370,6 +370,11 @@ class Actor:
                        boot[0] + 1.9 * k, boot[1] + 1.6 * k], fill=pal["boot"])
             d.ellipse([boot[0] - 1.4 * k, boot[1] - 1.2 * k,
                        boot[0] + 1.4 * k, boot[1] - 0.2 * k], fill=pal["boot_hi"])
+            # sole shadow + toe catch-light
+            d.line([(boot[0] - 1.8 * k, boot[1] + 1.5 * k),
+                    (boot[0] + 1.8 * k, boot[1] + 1.5 * k)],
+                   fill=shade(pal["boot"], 0.55), width=1)
+            d.point((boot[0] + fx * 1.2, boot[1] + 0.6), fill=light(pal["boot_hi"], 0.3))
             foot_pts.append(foot)
 
         # ---- shoulders / torso
@@ -404,11 +409,27 @@ class Actor:
                 bb = side_pt(hip, sgn * (b["hip"] * k - 1.4), 1.4, -0.6)
                 d.line([a, bb], fill=shade(pal["cloth"], 0.62), width=1)
 
+        # cloth folds keep the torso from reading as a flat block
+        if not back:
+            for sgn in (-1, 1):
+                fa = side_pt(shoulder, sgn * b["shoulder"] * k * 0.52, 1.2,
+                             b["torso"] * k * 0.55)
+                fb = side_pt(hip, sgn * b["hip"] * k * 0.38, 1.2, -0.4)
+                d.line([fa, fb], fill=shade(pal["cloth"], 0.88), width=1)
+        # belt buckle
+        mid = ((belt_a[0] + belt_b[0]) * 0.5, belt_a[1])
+        d.rectangle([mid[0] - 1.4, mid[1] - 0.6, mid[0] + 1.4, mid[1] + 1.4],
+                    fill=OUT)
+        d.rectangle([mid[0] - 1.0, mid[1] - 0.2, mid[0] + 1.0, mid[1] + 1.0],
+                    fill=pal["metal"])
+
         if b.get("satchel"):
             bag = side_pt(hip, b["hip"] * k + 1.5, 1.5, -2.0)
             d.rectangle([bag[0] - 3.0, bag[1] - 3.0, bag[0] + 3.0, bag[1] + 3.5], fill=OUT)
-            d.rectangle([bag[0] - 2.0, bag[1] - 2.2, bag[0] + 2.0, bag[1] + 2.8], fill=(120, 86, 56, 255))
+            d.rectangle([bag[0] - 2.0, bag[1] - 2.2, bag[0] + 2.0, bag[1] + 2.8], fill=(126, 90, 58, 255))
             d.line([(bag[0] - 2.0, bag[1] - 0.5), (bag[0] + 2.0, bag[1] - 0.5)], fill=(88, 60, 40, 255))
+            d.rectangle([bag[0] - 1.0, bag[1] - 3.0, bag[0] + 1.0, bag[1] - 1.6],
+                        fill=(176, 138, 88, 255))
             strap_top = side_pt(shoulder, -b["shoulder"] * k + 2.0, 0.6, 1.6)
             d.line([strap_top, bag], fill=OUT, width=2)
             d.line([strap_top, bag], fill=(96, 66, 44, 255), width=1)
@@ -485,9 +506,16 @@ class Actor:
         d.ellipse([hc[0] - hr - 1, hc[1] - hr - 1, hc[0] + hr + 1, hc[1] + hr + 1],
                   fill=OUT)
         d.ellipse([hc[0] - hr, hc[1] - hr, hc[0] + hr, hc[1] + hr], fill=pal["skin"])
-        # jaw shading
+        # jaw shading + a cool rim light along the top-left of the skull
         d.arc([hc[0] - hr, hc[1] - hr * 0.4, hc[0] + hr, hc[1] + hr],
               20, 160, fill=pal["skin_sh"], width=1)
+        d.arc([hc[0] - hr, hc[1] - hr, hc[0] + hr, hc[1] + hr],
+              188, 262, fill=light(pal["skin"], 0.34), width=1)
+        # ear on the lit side
+        if abs(fx) < 0.65:
+            for sgn in (-1, 1):
+                ex0 = hc[0] + sgn * (hr - 0.4)
+                d.point((ex0, hc[1] + 0.6), fill=pal["skin_sh"])
         # hair / headgear
         if b.get("hood"):
             d.ellipse([hc[0] - hr - 1.5, hc[1] - hr - 1.8, hc[0] + hr + 1.5, hc[1] + hr * 0.5],
@@ -528,6 +556,12 @@ class Actor:
                     180, 360, fill=pal["hair"])
             d.arc([hc[0] - hr + 0.5, hc[1] - hr - 0.5, hc[0] + hr - 0.5, hc[1] + hr * 0.2],
                   200, 340, fill=light(pal["hair"], 0.18), width=1)
+            # a few short strands catch the light along the hairline
+            if not back:
+                for strand in range(3):
+                    sx0 = hc[0] - hr * 0.55 + strand * hr * 0.55
+                    d.line([(sx0, hc[1] - hr * 0.72), (sx0 + fx * 0.8, hc[1] - hr * 0.42)],
+                           fill=light(pal["hair"], 0.3), width=1)
             if b.get("headband"):
                 by = hc[1] - hr * 0.45
                 d.line([(hc[0] - hr, by), (hc[0] + hr, by)], fill=OUT, width=2)
@@ -562,8 +596,19 @@ class Actor:
                        fill=OUT, width=1)
                 d.line([(ex + spread * 0.2, ey - 1.6), (ex + spread * 0.75, ey - 2.2)],
                        fill=OUT, width=1)
+            elif abs(fx) < 0.65:
+                # relaxed brows and a nose shadow give the face structure
+                for sgn in (-1, 1):
+                    bx = ex + sgn * spread * 0.62
+                    d.line([(bx - 0.9, ey - 2.1), (bx + 0.9, ey - 2.1)],
+                           fill=shade(pal["hair"], 1.15), width=1)
             # mouth
             d.line([(ex - 1.0, ey + 2.4), (ex + 1.0, ey + 2.4)], fill=pal["skin_sh"], width=1)
+            # cheek warmth, one pixel each side
+            if not hostile and abs(fx) < 0.65:
+                for sgn in (-1, 1):
+                    d.point((ex + sgn * (spread * 0.8 + 1.0), ey + 1.4),
+                            fill=light(pal["skin_sh"], 0.12))
             if b.get("tusk"):
                 for sgn in (-1, 1):
                     tx = ex + sgn * 1.6

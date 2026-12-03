@@ -13,7 +13,8 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_world import ART, TILE, P, new, save, add_outline, dither, rnd, leaf_cluster  # noqa: E402
+from gen_world import (ART, TILE, P, new, save, add_outline, dither, rnd,
+                       leaf_cluster, lighten, darken)  # noqa: E402
 
 OUT = P["outline"]
 P.setdefault("metal", (168, 172, 180, 255))
@@ -21,83 +22,149 @@ P.setdefault("accent_hi", (240, 190, 110, 255))
 
 
 def soil(wet=False):
+    """Tilled earth with raised furrows and clods; wet soil darkens and shines."""
     img = new(TILE, TILE)
     d = ImageDraw.Draw(img)
     r = rnd(3 if wet else 2)
-    base = (74, 54, 40, 255) if wet else (112, 84, 58, 255)
-    dark = (54, 40, 32, 255) if wet else (88, 64, 44, 255)
-    light = (96, 72, 52, 255) if wet else (140, 108, 74, 255)
+    base = (72, 52, 40, 255) if wet else (110, 82, 57, 255)
+    dark = (50, 36, 30, 255) if wet else (84, 60, 42, 255)
+    light = (94, 70, 52, 255) if wet else (142, 110, 76, 255)
     d.rectangle([0, 0, TILE - 1, TILE - 1], fill=base)
-    for y in range(3, TILE, 7):
-        d.line([(2, y), (TILE - 3, y)], fill=dark, width=2)
-        d.line([(2, y + 2), (TILE - 3, y + 2)], fill=light)
-    dither(d, (0, 0, TILE, TILE), dark, 0.06, r)
+    dither(d, (0, 0, TILE, TILE), dark, 0.16, r, 2)
+    dither(d, (0, 0, TILE, TILE), light, 0.09, r, 3)
+    # Loose clods and straw rather than regular ridges: a tiled 32px pattern
+    # of lines repeats into a woven-mat moire across the field.
+    for _ in range(6):
+        x = r.randrange(1, TILE - 6)
+        y = r.randrange(2, TILE - 3)
+        w = r.randrange(4, 9)
+        d.line([(x, y), (x + w, y + r.choice((-1, 0, 1)))], fill=dark, width=1)
+        d.point((x + 1, y - 1), fill=lighten(base, 0.1))
     for _ in range(4):
-        x, y = r.randrange(4, TILE - 4), r.randrange(3, TILE - 3)
+        x = r.randrange(2, TILE - 4)
+        y = r.randrange(2, TILE - 2)
+        d.line([(x, y), (x + 1, y - 3)], fill=(178, 152, 96, 255))
+    # clods and small stones
+    for _ in range(8):
+        x = r.randrange(2, TILE - 4)
+        y = r.randrange(2, TILE - 3)
+        w = r.randrange(2, 4)
+        d.ellipse([x, y, x + w, y + 2], fill=dark)
         d.point((x, y), fill=light)
-    # plot edging so neighbouring beds read apart
-    d.rectangle([0, 0, TILE - 1, TILE - 1], outline=dark)
-    d.line([(1, 1), (TILE - 2, 1)], fill=light)
-    d.line([(1, 1), (1, TILE - 2)], fill=dark)
+    for _ in range(3):
+        x = r.randrange(3, TILE - 4)
+        y = r.randrange(3, TILE - 3)
+        d.point((x, y), fill=(148, 140, 128, 255))
+    if wet:
+        for _ in range(7):
+            d.point((r.randrange(TILE), r.randrange(TILE)), fill=(124, 158, 164, 170))
+    # No per-tile border: plots sit flush, so any outline repeats into a grid
+    # of bricks. The field is separated by the ground it sits on instead.
     return img
 
 
 def crop_rice(stage):
-    """Rice: blade clusters growing taller, then golden ears."""
+    """Paddy rice: splayed blades that thicken, then bend under golden ears."""
     img = new(TILE, 48)
     d = ImageDraw.Draw(img)
-    r = rnd(20 + stage)
-    heights = [6, 12, 20, 28][stage]
-    col = (122, 168, 84, 255) if stage < 3 else (206, 176, 84, 255)
-    dark = (84, 128, 66, 255) if stage < 3 else (162, 134, 60, 255)
-    for i in range(9):
-        bx = 6 + i * 3
-        by = 46
-        h = heights + (i % 3) * 3
-        tip = (bx + (i % 2) * 2 - 1, by - h)
-        d.line([(bx, by), tip], fill=dark, width=2)
-        d.line([(bx, by), tip], fill=col, width=1)
+    heights = [7, 14, 22, 30][stage]
+    tip_col = (206, 176, 84, 255) if stage >= 3 else (128, 176, 86, 255)
+    dark = (74, 118, 60, 255) if stage < 3 else (150, 124, 54, 255)
+    light = (156, 198, 104, 255) if stage < 3 else (236, 206, 116, 255)
+    # water shimmer in the paddy bed
+    if stage >= 1:
+        d.line([(3, 46), (29, 46)], fill=(72, 116, 122, 160))
+        d.point((11, 45), fill=(148, 196, 200, 150))
+        d.point((22, 45), fill=(148, 196, 200, 150))
+    blades = 8 + stage * 2
+    for i in range(blades):
+        bx = 5 + (i * 23) // blades
+        by = 45
+        h = heights + (i % 3) * 2 - (1 if i % 4 == 0 else 0)
+        lean = (i % 3) - 1
+        tip = (bx + lean * (1 + stage), by - h)
+        d.line([(bx, by), (bx + lean, by - h // 2), tip], fill=dark, width=2)
+        d.line([(bx, by), (bx + lean, by - h // 2), tip], fill=tip_col, width=1)
+        d.point(tip, fill=light)
         if stage >= 3:
             for k in range(3):
-                d.point((tip[0] + (k % 2), tip[1] + k * 2), fill=(238, 208, 118, 255))
+                d.point((tip[0] + (k % 2) * 2 - 1, tip[1] + 1 + k * 2),
+                        fill=(240, 214, 128, 255))
+            d.point((tip[0], tip[1] - 1), fill=(250, 232, 168, 255))
         else:
-            d.line([(tip[0], tip[1] + 2), (tip[0] - 2, tip[1] + 4)], fill=col)
+            d.line([(tip[0], tip[1] + 2), (tip[0] - 2, tip[1] + 4)], fill=light)
     return img
 
 
 def crop_carrot(stage):
+    """Carrot: feathered tops that fill out, orange shoulders at maturity."""
     img = new(TILE, 40)
     d = ImageDraw.Draw(img)
-    r = rnd(40 + stage)
-    h = [4, 10, 16, 20][stage]
-    for i in range(5):
-        bx = 9 + i * 3
-        d.line([(bx, 38), (bx + (i % 2), 38 - h - (i % 3))], fill=(58, 112, 60, 255), width=2)
-        d.line([(bx, 38), (bx + (i % 2), 38 - h - (i % 3))], fill=(96, 152, 70, 255), width=1)
-    if stage >= 3:
+    h = [5, 11, 17, 21][stage]
+    for i in range(6):
+        bx = 8 + i * 3
+        top = 38 - h - (i % 3)
+        d.line([(bx, 38), (bx + (i % 2) - 1 + (i - 3) // 2, top)],
+               fill=(54, 104, 56, 255), width=2)
+        d.line([(bx, 37), (bx + (i % 2) - 1 + (i - 3) // 2, top + 1)],
+               fill=(98, 156, 72, 255), width=1)
+        # feathery leaflets
+        for k in range(1, 4):
+            t = k / 4.0
+            lx = bx + int(((i % 2) - 1 + (i - 3) // 2) * t)
+            ly = 38 - int(h * t)
+            d.point((lx - 2, ly + 1), fill=(132, 188, 92, 255))
+            d.point((lx + 2, ly + 2), fill=(74, 128, 60, 255))
+    if stage >= 2:
         for i in range(3):
             x = 10 + i * 5
-            d.polygon([(x - 3, 34), (x + 3, 34), (x, 44)], fill=(224, 138, 52, 255))
-            d.line([(x - 2, 36), (x, 42)], fill=(246, 172, 82, 255))
+            top_y = 34 + (i % 2)
+            d.polygon([(x - 3, top_y), (x + 3, top_y), (x, top_y + 9)],
+                      fill=(206, 116, 44, 255))
+            d.line([(x - 2, top_y + 1), (x, top_y + 8)], fill=(238, 156, 72, 255))
+            d.line([(x + 1, top_y + 2), (x + 1, top_y + 6)], fill=(164, 88, 34, 255))
+            d.point((x - 1, top_y), fill=(246, 186, 104, 255))
     return img
 
 
 def crop_cabbage(stage):
+    """Cabbage: a seed leaf, then spreading outer leaves, then a tight head."""
     img = new(TILE, 36)
     d = ImageDraw.Draw(img)
-    r = rnd(60 + stage)
+    cx, base_y = 16, 34
     if stage == 0:
-        for i in range(3):
-            d.point((14 + i * 2, 32), fill=(96, 152, 70, 255))
+        d.line([(16, base_y), (16, base_y - 3)], fill=(84, 130, 62, 255))
+        d.point((14, base_y - 3), fill=(120, 176, 88, 255))
+        d.point((18, base_y - 4), fill=(120, 176, 88, 255))
         return img
-    rad = [0, 6, 11][stage]
-    cx, cy = 16, 32 - rad // 2
-    d.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(60, 110, 58, 255))
-    d.ellipse([cx - rad + 1, cy - rad + 1, cx + rad - 1, cy + rad - 1], fill=(132, 190, 108, 255))
-    d.arc([cx - rad + 2, cy - rad + 2, cx + rad - 2, cy + rad - 2], 200, 340,
-          fill=(176, 220, 140, 255), width=2)
+    if stage == 1:
+        for i in range(4):
+            ang = -2.4 + i * 0.55
+            ex = cx + int(6 * math.cos(ang) * 1.5)
+            ey = base_y - 4 + int(3 * math.sin(ang))
+            d.line([(cx, base_y), ((cx + ex) // 2, ey + 2), (ex, ey)],
+                   fill=(72, 124, 62, 255), width=2)
+            d.line([(cx, base_y - 1), ((cx + ex) // 2, ey + 1), (ex, ey - 1)],
+                   fill=(116, 172, 86, 255), width=1)
+        return img
+    # outer wrapper leaves
+    for i in range(5):
+        ang = -2.6 + i * 0.42
+        ex = cx + int(11 * math.cos(ang))
+        ey = base_y - 6 + int(6 * math.sin(ang))
+        d.polygon([(cx - 3, base_y - 2), (cx + 3, base_y - 2), (ex, ey)],
+                  fill=(70, 122, 60, 255))
+        d.polygon([(cx - 2, base_y - 3), (cx + 2, base_y - 3), (ex, ey + 1)],
+                  fill=(124, 180, 94, 255))
+    rad = 6 if stage == 2 else 9
+    cy = base_y - rad - 1
+    d.ellipse([cx - rad, cy - rad, cx + rad, cy + rad + 1], fill=(58, 106, 54, 255))
+    d.ellipse([cx - rad + 1, cy - rad + 1, cx + rad - 1, cy + rad], fill=(140, 198, 112, 255))
+    d.arc([cx - rad + 2, cy - rad + 2, cx + rad - 2, cy + rad - 1], 200, 340,
+          fill=(184, 226, 146, 255), width=2)
     for i in range(3):
-        d.line([(cx - 4 + i * 4, cy - rad + 3), (cx - 2 + i * 4, cy + 2)], fill=(96, 156, 82, 255))
+        d.line([(cx - 4 + i * 4, cy - rad + 3), (cx - 2 + i * 4, cy + 3)],
+               fill=(102, 158, 84, 255))
     return img
 
 
@@ -130,36 +197,56 @@ def scarecrow():
 
 
 def market_stall():
+    """Timber stall with a scalloped awning, hanging goods and stacked produce."""
     img = new(132, 104)
     d = ImageDraw.Draw(img)
-    # counter
+    # counter with apron boards and legs
     d.rectangle([6, 52, 126, 100], fill=P["wood_d"])
     d.rectangle([8, 54, 124, 96], fill=P["wood"])
-    for x in range(12, 122, 16):
+    for x in range(12, 122, 14):
         d.line([(x, 56), (x, 94)], fill=(84, 60, 40, 255))
-    d.rectangle([4, 48, 128, 56], fill=P["wood_l"])
-    d.line([(4, 50), (128, 50)], fill=(176, 140, 90, 255))
-    # posts
+        d.line([(x + 1, 58), (x + 1, 92)], fill=(132, 96, 62, 255))
+    d.rectangle([4, 46, 128, 56], fill=P["wood_l"])
+    d.line([(4, 48), (128, 48)], fill=(188, 150, 100, 255))
+    d.line([(4, 55), (128, 55)], fill=(96, 68, 44, 255))
     for x in (10, 116):
-        d.rectangle([x, 18, x + 5, 56], fill=P["wood_d"])
-    # striped awning
+        d.rectangle([x, 16, x + 6, 58], fill=P["wood_d"])
+        d.rectangle([x + 1, 17, x + 5, 57], fill=P["wood"])
+    # awning: alternating red and cream, scalloped hem, shadow beneath
     for i in range(6):
         x0 = 2 + i * 22
-        col = (178, 68, 56, 255) if i % 2 == 0 else (226, 210, 176, 255)
-        d.polygon([(x0, 22), (x0 + 22, 22), (x0 + 20, 40), (x0 + 2, 40)], fill=col)
-        d.polygon([(x0 + 2, 40), (x0 + 20, 40), (x0 + 18, 46), (x0 + 4, 46)],
-                  fill=(150, 54, 46, 255) if i % 2 == 0 else (196, 184, 156, 255))
-    d.rectangle([0, 18, 132, 24], fill=P["wood_d"])
-    # produce on counter
-    for i, col in enumerate([(214, 132, 48, 255), (140, 186, 96, 255), (206, 76, 66, 255)]):
+        col = (176, 70, 58, 255) if i % 2 == 0 else (228, 212, 178, 255)
+        d.polygon([(x0, 20), (x0 + 22, 20), (x0 + 20, 38), (x0 + 2, 38)], fill=col)
+        d.line([(x0 + 2, 21), (x0 + 20, 21)], fill=lighten(col, 0.2))
+        hem = (146, 54, 46, 255) if i % 2 == 0 else (198, 184, 154, 255)
+        d.polygon([(x0 + 2, 38), (x0 + 20, 38), (x0 + 18, 44), (x0 + 4, 44)], fill=hem)
+        d.pieslice([x0 + 8, 42, x0 + 16, 50], 0, 180, fill=hem)
+    d.rectangle([0, 16, 132, 22], fill=P["wood_d"])
+    d.line([(0, 17), (132, 17)], fill=(158, 118, 72, 255))
+    # hanging produce strings
+    for i, col in enumerate([(214, 140, 58, 255), (146, 190, 96, 255), (198, 76, 66, 255)]):
+        hx = 26 + i * 40
+        d.line([(hx, 22), (hx, 28)], fill=(96, 82, 60, 255))
         for k in range(3):
-            cx = 22 + i * 34 + k * 7
-            d.ellipse([cx - 3, 42 - (k % 2), cx + 3, 48 - (k % 2)], fill=col)
-            d.point((cx - 1, 43 - (k % 2)), fill=(250, 232, 190, 255))
-    # crate at side
-    d.rectangle([96, 74, 122, 96], fill=P["wood_d"])
-    d.rectangle([98, 76, 120, 94], fill=P["wood_l"])
-    d.line([(98, 76), (120, 94)], fill=P["wood_d"])
+            d.ellipse([hx - 3, 28 + k * 6, hx + 3, 34 + k * 6], fill=col)
+            d.point((hx - 1, 30 + k * 6), fill=(250, 232, 190, 255))
+    # produce baskets on the counter
+    for i, col in enumerate([(216, 138, 52, 255), (142, 188, 98, 255), (204, 80, 70, 255)]):
+        bx = 20 + i * 32
+        d.ellipse([bx - 9, 38, bx + 9, 48], fill=(120, 88, 56, 255))
+        d.arc([bx - 9, 38, bx + 9, 48], 0, 180, fill=(160, 122, 78, 255), width=1)
+        for k in range(3):
+            cx = bx - 5 + k * 5
+            d.ellipse([cx - 3, 38 - (k % 2), cx + 3, 44 - (k % 2)], fill=col)
+            d.point((cx - 1, 39 - (k % 2)), fill=(250, 236, 198, 255))
+    # crate and sack at the sides
+    d.rectangle([98, 74, 124, 96], fill=P["wood_d"])
+    d.rectangle([100, 76, 122, 94], fill=P["wood_l"])
+    d.line([(100, 76), (122, 94)], fill=P["wood_d"])
+    d.line([(122, 76), (100, 94)], fill=P["wood_d"])
+    d.ellipse([6, 82, 26, 98], fill=(206, 190, 156, 255))
+    d.ellipse([8, 83, 24, 96], fill=(224, 210, 178, 255))
+    d.line([(11, 88), (21, 88)], fill=(178, 160, 126, 255))
     return add_outline(img, OUT, 1)
 
 
@@ -208,60 +295,92 @@ def workbench():
 
 
 def guild_hall():
+    """Ashmara's guild hall: stone footing, plaster and beam walls, tiled roof,
+    arched door, shuttered windows, hanging banners and a carved sign."""
     w, h = 264, 216
     img = new(w, h)
     d = ImageDraw.Draw(img)
     r = rnd(303)
-    # stone base
-    d.rectangle([26, 150, 238, 206], fill=P["stone_d"])
-    for y in range(152, 206, 10):
-        for x in range(28 + (y // 10) % 2 * 8, 236, 22):
-            d.rounded_rectangle([x, y, x + 20, y + 8], radius=2, fill=P["stone"])
-            d.line([(x + 1, y + 1), (x + 18, y + 1)], fill=P["stone_l"])
-    # walls
-    d.rectangle([34, 92, 230, 158], fill=P["wood_d"])
-    d.rectangle([38, 96, 226, 154], fill=(150, 112, 74, 255))
-    for x in range(44, 222, 18):
-        d.line([(x, 98), (x, 152)], fill=(118, 88, 58, 255))
-    d.line([(38, 124), (226, 124)], fill=(118, 88, 58, 255))
-    # door
-    d.rectangle([112, 112, 152, 158], fill=(40, 32, 30, 255))
-    d.rectangle([116, 116, 148, 156], fill=(96, 62, 44, 255))
-    d.line([(132, 118), (132, 155)], fill=(52, 40, 34, 255))
-    d.ellipse([124, 134, 128, 138], fill=P["glow"])
-    d.point((140, 134), fill=P["glow"])
-    # windows
-    for wx in (58, 176):
-        d.rectangle([wx, 106, wx + 28, 134], fill=(44, 34, 30, 255))
-        d.rectangle([wx + 2, 108, wx + 26, 132], fill=(246, 194, 108, 255))
-        d.rectangle([wx + 2, 108, wx + 26, 118], fill=(252, 222, 152, 255))
-        d.line([(wx + 14, 108), (wx + 14, 132)], fill=(74, 48, 34, 255))
-        d.line([(wx + 2, 120), (wx + 26, 120)], fill=(74, 48, 34, 255))
-    # roof
-    d.polygon([(10, 100), (254, 100), (214, 40), (132, 8), (50, 40)], fill=(64, 62, 78, 255))
-    d.polygon([(22, 96), (242, 96), (206, 44), (132, 16), (58, 44)], fill=(92, 88, 106, 255))
-    for i in range(12):
+    # stone footing with courses
+    d.rectangle([20, 152, 244, 200], fill=P["stone_d"])
+    for row, y in enumerate(range(154, 200, 9)):
+        x = 22 - (row % 2) * 9
+        while x < 242:
+            bw = 20 + (x * 7 + row * 3) % 7
+            d.rectangle([x, y, x + bw, y + 7], fill=P["stone"])
+            d.line([(x + 1, y), (x + bw - 1, y)], fill=P["stone_l"])
+            d.line([(x + 1, y + 7), (x + bw - 1, y + 7)], fill=darken(P["stone"], 0.22))
+            x += bw + 1
+    # steps
+    d.rectangle([98, 190, 166, 208], fill=P["stone_d"])
+    d.rectangle([100, 192, 164, 202], fill=P["stone_l"])
+    for x in range(102, 162, 12):
+        d.line([(x, 192), (x, 202)], fill=P["stone"])
+    # plaster wall with dark timber framing
+    d.rectangle([30, 86, 234, 160], fill=P["plaster_d"])
+    d.rectangle([32, 88, 232, 158], fill=P["plaster"])
+    for x in (34, 96, 168, 226):
+        d.rectangle([x, 88, x + 6, 158], fill=P["wood_d"])
+        d.line([(x + 1, 88), (x + 1, 157)], fill=P["wood"])
+    for y in (90, 118, 156):
+        d.rectangle([32, y, 232, y + 5], fill=P["wood_d"])
+    for x in range(42, 226, 24):
+        d.point((x, 104), fill=(184, 170, 148, 255))
+    # arched double door
+    d.rectangle([112, 112, 152, 160], fill=(40, 32, 30, 255))
+    d.pieslice([112, 98, 152, 136], 180, 360, fill=(40, 32, 30, 255))
+    d.rectangle([115, 116, 149, 159], fill=(104, 68, 46, 255))
+    d.pieslice([115, 102, 149, 138], 180, 360, fill=(104, 68, 46, 255))
+    for k in range(3):
+        d.line([(120 + k * 9, 112), (120 + k * 9, 158)], fill=(82, 52, 36, 255))
+    d.line([(132, 106), (132, 158)], fill=(58, 40, 32, 255))
+    d.ellipse([124, 136, 129, 141], fill=P["glow"])
+    d.ellipse([137, 136, 142, 141], fill=P["glow"])
+    d.line([(118, 159), (146, 159)], fill=(250, 196, 108, 90))
+    # shuttered windows with warm light
+    for wx in (52, 184):
+        d.rectangle([wx - 3, 96, wx + 31, 120], fill=P["wood_d"])
+        d.rectangle([wx, 99, wx + 28, 117], fill=(44, 34, 30, 255))
+        d.pieslice([wx, 92, wx + 28, 116], 180, 360, fill=P["wood_d"])
+        d.rectangle([wx + 2, 101, wx + 26, 115], fill=P["glass"])
+        d.line([(wx + 14, 100), (wx + 14, 115)], fill=(74, 48, 34, 255))
+        d.line([(wx + 2, 108), (wx + 26, 108)], fill=(74, 48, 34, 255))
+        for sx0 in (wx - 10, wx + 29):
+            d.rectangle([sx0, 99, sx0 + 8, 118], fill=(126, 84, 56, 255))
+            d.line([(sx0 + 2, 99), (sx0 + 2, 118)], fill=(96, 62, 42, 255))
+    # tiled roof with barge boards
+    d.polygon([(8, 92), (256, 92), (216, 36), (132, 4), (48, 36)], fill=P["tile_red_d"])
+    d.polygon([(20, 88), (244, 88), (208, 42), (132, 12), (56, 42)], fill=P["tile_red"])
+    for i in range(11):
         y = 44 + i * 4
-        d.line([(24 + i, y + 4), (240 - i, y + 4)], fill=(74, 72, 88, 255))
-        d.line([(26 + i, y + 2), (238 - i, y + 2)], fill=(112, 108, 126, 255))
-    d.line([(132, 12), (132, 96)], fill=(66, 64, 78, 255), width=2)
-    # guild banner
-    d.line([(64, 100), (64, 30)], fill=P["wood_d"], width=3)
-    d.polygon([(64, 34), (100, 40), (64, 74)], fill=(92, 54, 46, 255))
-    d.polygon([(64, 38), (94, 42), (64, 70)], fill=(178, 72, 58, 255))
-    d.line([(72, 48), (86, 48)], fill=P["accent_hi"], width=2)
-    d.polygon([(78, 44), (84, 44), (81, 58)], fill=P["accent_hi"])
-    # sign board over door
-    d.rectangle([100, 88, 164, 104], fill=P["wood_d"])
-    d.rectangle([102, 90, 162, 102], fill=(198, 160, 100, 255))
-    d.line([(108, 96), (156, 96)], fill=(120, 88, 58, 255), width=1)
-    # lanterns
-    for lx in (100, 164):
-        d.line([(lx, 96), (lx, 102)], fill=(60, 48, 40, 255))
-        d.rectangle([lx - 3, 102, lx + 3, 108], fill=P["glow"])
-    # moss
-    for _ in range(30):
-        d.point((r.randrange(20, 250), r.randrange(100, 150)), fill=(96, 128, 78, 255))
+        d.line([(22 + i, y + 5), (242 - i, y + 5)], fill=P["tile_red_d"])
+        d.line([(24 + i, y + 3), (240 - i, y + 3)], fill=P["tile_red_l"])
+    d.line([(132, 6), (132, 92)], fill=(84, 44, 38, 255), width=3)
+    d.line([(48, 36), (8, 92)], fill=(74, 66, 72, 255), width=3)
+    d.line([(216, 36), (256, 92)], fill=(74, 66, 72, 255), width=3)
+    # gable banners
+    for bx, flip in ((52, 1), (212, -1)):
+        d.line([(bx, 88), (bx, 26)], fill=P["wood_d"], width=3)
+        d.polygon([(bx, 30), (bx + flip * 30, 36), (bx, 70)], fill=(92, 54, 46, 255))
+        d.polygon([(bx, 34), (bx + flip * 24, 38), (bx, 66)], fill=(176, 72, 58, 255))
+        d.line([(bx + flip * 8, 44), (bx + flip * 16, 45)], fill=P["accent_hi"], width=2)
+        d.polygon([(bx + flip * 6, 50), (bx + flip * 14, 50), (bx + flip * 10, 60)],
+                  fill=P["accent_hi"])
+    # carved sign over the door
+    d.rectangle([100, 78, 164, 92], fill=P["wood_d"])
+    d.rectangle([102, 80, 162, 90], fill=(198, 160, 100, 255))
+    d.line([(108, 84), (156, 84)], fill=(120, 88, 58, 255))
+    d.line([(112, 87), (152, 87)], fill=(120, 88, 58, 255))
+    # lantern pair beside the door
+    for lx in (104, 160):
+        d.line([(lx, 90), (lx, 100)], fill=(60, 48, 40, 255))
+        d.rectangle([lx - 4, 100, lx + 4, 110], fill=(56, 48, 44, 255))
+        d.rectangle([lx - 2, 102, lx + 2, 108], fill=P["glow"])
+    # moss and weathering
+    for _ in range(34):
+        d.point((r.randrange(24, 244), r.randrange(96, 154)), fill=(96, 128, 78, 255))
+    for _ in range(20):
+        d.point((r.randrange(40, 230), r.randrange(40, 90)), fill=(102, 138, 72, 255))
     return add_outline(img, OUT, 1)
 
 

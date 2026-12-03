@@ -20,10 +20,20 @@ P = {
     "outline": (24, 20, 26, 255),
     "grass": (68, 108, 60, 255),
     "grass_d": (50, 86, 48, 255),
+    "grass_m": (60, 98, 56, 255),
     "grass_l": (96, 138, 72, 255),
     "grass_hi": (146, 180, 88, 255),
     "forest": (44, 76, 48, 255),
     "forest_d": (38, 66, 44, 255),
+    "forest_m": (40, 70, 46, 255),
+    "forest_hi": (104, 142, 78, 255),
+    "plaster": (206, 190, 164, 255),
+    "plaster_d": (170, 154, 132, 255),
+    "plaster_l": (228, 214, 188, 255),
+    "tile_red": (150, 72, 58, 255),
+    "tile_red_d": (112, 52, 44, 255),
+    "tile_red_l": (188, 104, 82, 255),
+    "glass": (250, 202, 118, 255),
     "dirt": (122, 94, 64, 255),
     "dirt_d": (100, 74, 48, 255),
     "dirt_l": (146, 116, 78, 255),
@@ -103,24 +113,56 @@ def darken(c, f):
 
 
 def grass_tile(r, dark=False, tufts=0):
+    """Layered grass: soft colour drifts, then blade clumps and top-lit speckles.
+
+    Tiles are viewed at 1:1 so the detail has to stay readable when a hundred
+    of them repeat. Three tonal passes plus clumps stops the carpet effect.
+    """
     img = new(TILE, TILE)
     d = ImageDraw.Draw(img)
     base = P["forest"] if dark else P["grass"]
     dk = P["forest_d"] if dark else P["grass_d"]
+    mid = P["forest_m"] if dark else P["grass_m"]
     lt = P["leaf"] if dark else P["grass_l"]
+    hi = P["forest_hi"] if dark else P["grass_hi"]
     d.rectangle([0, 0, TILE - 1, TILE - 1], fill=base)
-    for _ in range(60):
-        x, y = r.randrange(TILE), r.randrange(TILE)
-        d.point((x, y), fill=dk if r.random() < 0.6 else lt)
+    # broad, low-contrast patches break the flat fill
     for _ in range(3):
-        bx, by = r.randrange(3, TILE - 5), r.randrange(4, TILE - 4)
-        d.line([(bx, by), (bx, by - 2)], fill=dk)
-        d.line([(bx + 1, by), (bx + 1, by - 3)], fill=lt)
+        cx = r.randrange(3, TILE - 3)
+        cy = r.randrange(3, TILE - 3)
+        rad = r.randrange(4, 9)
+        d.ellipse([cx - rad, cy - int(rad * 0.7), cx + rad, cy + int(rad * 0.7)],
+                  fill=mid)
+    dither(d, (0, 0, TILE, TILE), dk, 0.05, r, 2)
+    dither(d, (0, 0, TILE, TILE), mid, 0.04, r, 3)
+    # blade clumps, leaning with a shared breeze so tiles agree in direction
+    for _ in range(6):
+        bx = r.randrange(2, TILE - 5)
+        by = r.randrange(7, TILE - 2)
+        for k in range(3):
+            h = r.randrange(3, 6)
+            lean = -1 if k % 2 == 0 else 0
+            d.line([(bx + k, by), (bx + k + lean, by - h)], fill=dk)
+            d.line([(bx + k, by - 1), (bx + k + lean, by - h + 1)],
+                   fill=lt if k % 2 else mid)
+        d.point((bx + 1, by - 6), fill=hi)
     for _ in range(tufts):
-        bx, by = r.randrange(2, TILE - 6), r.randrange(6, TILE - 3)
-        for k in range(4):
-            d.line([(bx + k, by), (bx + k - 1 + k // 2, by - 4 - (k % 2))],
-                   fill=lt if k % 2 else dk)
+        bx = r.randrange(2, TILE - 8)
+        by = r.randrange(9, TILE - 3)
+        for k in range(5):
+            h = 5 + (k % 3) * 2
+            d.line([(bx + k * 2, by), (bx + k * 2 - 1, by - h)], fill=dk)
+            d.line([(bx + k * 2, by - 1), (bx + k * 2 - 1, by - h + 1)],
+                   fill=lt if k % 2 else hi)
+    for _ in range(3):
+        x, y = r.randrange(2, TILE - 2), r.randrange(2, TILE - 2)
+        d.point((x, y), fill=lt)
+    # the occasional daisy keeps the field from reading as noise
+    if r.random() < 0.26:
+        fx = r.randrange(4, TILE - 4)
+        fy = r.randrange(8, TILE - 4)
+        d.point((fx, fy), fill=(246, 242, 218, 255))
+        d.point((fx + 1, fy), fill=(214, 226, 176, 255))
     return img
 
 
@@ -128,82 +170,135 @@ def dirt_tile(r, cobble=False):
     img = new(TILE, TILE)
     d = ImageDraw.Draw(img)
     if cobble:
-        d.rectangle([0, 0, TILE - 1, TILE - 1], fill=P["stone_d"])
+        # Hand-laid stones: irregular courses, darker joints, top-left rim light.
+        d.rectangle([0, 0, TILE - 1, TILE - 1], fill=(58, 56, 64, 255))
         rr = rnd(900 + r.randrange(3))
-        for gy in range(0, TILE, 7):
-            for gx in range(0, TILE, 7):
-                if rr.random() < 0.08:
-                    continue
-                x0 = gx + rr.randint(-1, 1)
-                y0 = gy + rr.randint(-1, 1)
-                w = rr.randint(5, 7)
-                h = rr.randint(5, 6)
-                pick = rr.choice((0, 0, 0, 1, -1))
-                col = P["stone"] if pick == 0 else (
-                    lighten(P["stone"], 0.08) if pick > 0 else darken(P["stone"], 0.1))
-                d.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=2, fill=col)
-                d.line([(x0 + 1, y0), (x0 + w - 1, y0)], fill=lighten(col, 0.12))
-                d.line([(x0 + 1, y0 + h), (x0 + w - 1, y0 + h)], fill=darken(col, 0.18))
-        for _ in range(6):
-            d.point((rr.randrange(TILE), rr.randrange(TILE)), fill=(84, 116, 74, 255))
+        rows = [(0, 8), (8, 9), (17, 8), (25, 7)]
+        for row_y, row_h in rows:
+            x = -rr.randrange(0, 6)
+            while x < TILE:
+                w = rr.randrange(7, 12)
+                y0 = row_y + rr.randint(-1, 0)
+                h = row_h + rr.randint(-1, 1)
+                tone = rr.choice((-1, 0, 0, 1))
+                col = P["stone"] if tone == 0 else (
+                    lighten(P["stone"], 0.10) if tone > 0 else darken(P["stone"], 0.12))
+                d.rectangle([x, y0, x + w - 1, y0 + h - 1], fill=col)
+                d.line([(x + 1, y0), (x + w - 2, y0)], fill=lighten(col, 0.16))
+                d.line([(x, y0 + 1), (x, y0 + h - 2)], fill=lighten(col, 0.08))
+                d.line([(x + 1, y0 + h - 1), (x + w - 2, y0 + h - 1)],
+                       fill=darken(col, 0.14))
+                if rr.random() < 0.35:
+                    d.point((x + rr.randrange(2, max(3, w - 2)), y0 + h // 2),
+                            fill=darken(col, 0.2))
+                x += w
+        for _ in range(7):
+            d.point((rr.randrange(TILE), rr.randrange(TILE)), fill=(88, 120, 72, 255))
         return img
     d.rectangle([0, 0, TILE - 1, TILE - 1], fill=P["dirt"])
-    dither(d, (0, 0, TILE, TILE), P["dirt_d"], 0.10, r)
+    dither(d, (0, 0, TILE, TILE), P["dirt_d"], 0.10, r, 2)
     dither(d, (0, 0, TILE, TILE), P["dirt_l"], 0.06, r, 3)
+    # worn wheel ruts and pebbles read as a walked-on road
+    for _ in range(2):
+        y0 = r.randrange(4, TILE - 4)
+        pts = [(x, y0 + int(math.sin((x + y0) * 0.35) * 1.2))
+               for x in range(0, TILE + 1, 4)]
+        d.line(pts, fill=darken(P["dirt"], 0.14), width=2)
+        d.line([(p[0], p[1] - 2) for p in pts], fill=lighten(P["dirt"], 0.10))
+    # embedded stones and clods give the surface some bite
+    for _ in range(5):
+        x, y = r.randrange(2, TILE - 5), r.randrange(2, TILE - 4)
+        w = r.randrange(2, 4)
+        d.ellipse([x, y, x + w, y + 2], fill=P["stone_d"])
+        d.point((x, y), fill=P["stone_l"])
     for _ in range(4):
         x, y = r.randrange(2, TILE - 3), r.randrange(2, TILE - 3)
-        d.ellipse([x, y, x + 1, y + 1], fill=P["dirt_d"])
+        d.ellipse([x, y, x + 2, y + 1], fill=P["dirt_d"])
         d.point((x, y - 1), fill=P["dirt_l"])
+    # sparse grass creeping in at the edges
+    for _ in range(3):
+        x = r.randrange(1, TILE - 2)
+        d.line([(x, 1), (x, 3)], fill=P["grass_d"])
+        d.point((x, 0), fill=P["grass_l"])
     return img
 
 
 def water_tile(r, frame=0):
+    """Four-frame water. Bands drift and split so the pond breathes."""
     img = new(TILE, TILE)
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, TILE - 1, TILE - 1], fill=P["water"])
-    for i in range(2):
-        y = 8 + i * 14 + (frame * 3) % 14
+    dither(d, (0, 0, TILE, TILE), P["water_d"], 0.07, r, 3)
+    dither(d, (0, 0, TILE, TILE), P["water_l"], 0.03, r, 4)
+    for i in range(3):
+        y = 6 + i * 10 + (frame * 2 + i * 3) % 9
         pts = []
-        for x in range(0, TILE + 1, 3):
-            pts.append((x, y + int(math.sin((x + frame * 6 + i * 11) * 0.22) * 2.0)))
+        for x in range(-2, TILE + 3, 2):
+            yy = y + int(math.sin((x * 0.28) + frame * 1.1 + i * 2.0) * 1.8)
+            pts.append((x, yy))
         d.line(pts, fill=P["water_d"], width=2)
         d.line([(p[0], p[1] - 1) for p in pts], fill=P["water_l"], width=1)
-    dither(d, (0, 0, TILE, TILE), P["water_d"], 0.05, r, 3)
+    # glints sit on crests of the bands
+    for i in range(4):
+        gx = r.randrange(2, TILE - 3)
+        gy = r.randrange(2, TILE - 3)
+        if (gx + gy + frame) % 5 == 0:
+            d.point((gx, gy), fill=(206, 238, 236, 255))
+            d.point((gx + 1, gy), fill=P["water_l"])
     return img
 
 
 def foam_edge(r, side):
+    """Shoreline: soft foam band plus scattered spray, not a dotted ruler."""
     img = new(TILE, TILE)
     d = ImageDraw.Draw(img)
-    for x in range(0, TILE, 2):
-        if (x // 2) % 3 == 0:
-            continue
-        h = 2 + (x // 4) % 2
+    rr = rnd(440 + {"top": 0, "bottom": 1, "left": 2, "right": 3}[side])
+    for i in range(0, TILE, 2):
+        h = 1 + (i // 2) % 2 + (1 if rr.random() < 0.3 else 0)
+        col = P["foam"] if rr.random() < 0.75 else (214, 232, 226, 255)
         if side == "top":
-            d.line([(x, 0), (x, h + 1)], fill=P["foam"])
+            d.line([(i, 0), (i + 1, h)], fill=col)
+            if rr.random() < 0.4:
+                d.point((i + 1, h + 2), fill=(188, 218, 214, 190))
         elif side == "bottom":
-            d.line([(x, TILE - h - 1), (x, TILE - 1)], fill=P["foam"])
+            d.line([(i, TILE - h - 1), (i + 1, TILE - 1)], fill=col)
+            if rr.random() < 0.4:
+                d.point((i + 1, TILE - h - 3), fill=(188, 218, 214, 190))
         elif side == "left":
-            d.line([(0, x), (h + 1, x)], fill=P["foam"])
+            d.line([(0, i), (h, i + 1)], fill=col)
+            if rr.random() < 0.4:
+                d.point((h + 2, i + 1), fill=(188, 218, 214, 190))
         else:
-            d.line([(TILE - h - 1, x), (TILE - 1, x)], fill=P["foam"])
+            d.line([(TILE - h - 1, i), (TILE - 1, i + 1)], fill=col)
+            if rr.random() < 0.4:
+                d.point((TILE - h - 3, i + 1), fill=(188, 218, 214, 190))
     return img
 
 
 def grass_fringe(r, side):
+    """Overhang of grass tufts where turf meets road."""
     img = new(TILE, TILE)
     d = ImageDraw.Draw(img)
     for i in range(0, TILE, 3):
-        h = 3 + (i * 7) % 4
+        h = 3 + (i * 7) % 5
         col = P["grass"] if (i // 3) % 2 == 0 else P["grass_l"]
+        rim = P["grass_hi"] if (i // 3) % 3 == 0 else col
         if side == "top":
             d.polygon([(i, 0), (i + 3, 0), (i + 1, h)], fill=col)
+            d.point((i + 1, h + 1), fill=P["grass_d"])
+            d.point((i, 1), fill=rim)
         elif side == "bottom":
-            d.polygon([(i, TILE), (i + 3, TILE), (i + 1, TILE - h)], fill=col)
+            d.polygon([(i, TILE - 1), (i + 3, TILE - 1), (i + 1, TILE - 1 - h)], fill=col)
+            d.point((i + 1, TILE - 2 - h), fill=P["grass_d"])
+            d.point((i, TILE - 2), fill=rim)
         elif side == "left":
             d.polygon([(0, i), (0, i + 3), (h, i + 1)], fill=col)
+            d.point((h + 1, i + 1), fill=P["grass_d"])
+            d.point((1, i), fill=rim)
         else:
-            d.polygon([(TILE, i), (TILE, i + 3), (TILE - h, i + 1)], fill=col)
+            d.polygon([(TILE - 1, i), (TILE - 1, i + 3), (TILE - 1 - h, i + 1)], fill=col)
+            d.point((TILE - 2 - h, i + 1), fill=P["grass_d"])
+            d.point((TILE - 2, i), fill=rim)
     return img
 
 
@@ -212,17 +307,22 @@ def cliff_face_tile(r, top=False):
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, TILE - 1, TILE - 1], fill=P["rock_d"])
     for i in range(4):
-        y = 4 + i * 8
+        y = 3 + i * 8
         d.line([(0, y), (TILE, y + r.choice((-1, 0, 1)))], fill=P["rock"], width=3)
-        d.line([(0, y + 3), (TILE, y + 3)], fill=(46, 44, 54, 255))
-    for _ in range(5):
-        x, y = r.randrange(TILE), r.randrange(TILE)
+        d.line([(0, y - 1), (TILE, y - 1)], fill=P["rock_l"], width=1)
+        d.line([(0, y + 3), (TILE, y + 3)], fill=(44, 42, 52, 255))
+    for _ in range(6):
+        x = r.randrange(TILE)
+        y = r.randrange(TILE - 5)
         d.line([(x, y), (x, y + 4)], fill=(46, 44, 54, 255))
+    for _ in range(3):
+        d.point((r.randrange(TILE), r.randrange(TILE)), fill=(120, 152, 92, 255))
     if top:
         d.rectangle([0, 0, TILE - 1, 5], fill=P["grass"])
         d.line([(0, 5), (TILE, 5)], fill=P["grass_d"])
-        for x in range(0, TILE, 4):
+        for x in range(0, TILE, 3):
             d.line([(x, 5), (x + 1, 7)], fill=P["grass_l"])
+            d.point((x, 1), fill=P["grass_hi"])
     return img
 
 
@@ -307,41 +407,87 @@ def leaf_cluster(d, cx, cy, rad, r, light_side=-1):
         d.point((x, y), fill=P["leaf_hi"])
 
 
+def canopy(d, cx, cy, rad, r, seed):
+    """One mounded leaf mass with a deep base, lit crown and leaf notches."""
+    rr = rnd(seed)
+    d.ellipse([cx - rad, cy - rad * 0.9, cx + rad, cy + rad * 0.85], fill=P["leaf_deep"])
+    d.ellipse([cx - rad + 1, cy - rad * 0.9, cx + rad - 1, cy + rad * 0.6], fill=P["leaf_d"])
+    d.ellipse([cx - rad + 2, cy - rad * 0.85, cx + rad - 3, cy + rad * 0.35], fill=P["leaf"])
+    # lit upper-left shoulder
+    d.ellipse([cx - rad + 3, cy - rad * 0.8, cx + rad * 0.15, cy + rad * 0.1], fill=P["leaf_l"])
+    d.ellipse([cx - rad + 5, cy - rad * 0.7, cx - rad * 0.1, cy - rad * 0.1], fill=P["leaf_hi"])
+    # leaf lobes around the rim so the silhouette is not a clean oval
+    for i in range(9):
+        a = i * math.tau / 9 + rr.random() * 0.3
+        lx = cx + math.cos(a) * rad * 0.92
+        ly = cy + math.sin(a) * rad * 0.78
+        lr = 3 + rr.random() * 3
+        d.ellipse([lx - lr, ly - lr, lx + lr, ly + lr], fill=P["leaf_d"])
+    # notches: short dark wedges that break up the mass
+    for _ in range(int(rad * 1.4)):
+        a = rr.random() * math.tau
+        dist = rr.random() * rad * 0.8
+        x = int(cx + math.cos(a) * dist)
+        y = int(cy + math.sin(a) * dist * 0.8)
+        d.point((x, y), fill=P["leaf_deep"] if y > cy else P["leaf_d"])
+    for _ in range(int(rad * 0.9)):
+        a = rr.random() * math.tau
+        dist = rr.random() * rad * 0.65
+        x = int(cx + math.cos(a) * dist - rad * 0.15)
+        y = int(cy + math.sin(a) * dist * 0.7 - rad * 0.15)
+        d.point((x, y), fill=P["leaf_hi"])
+
+
 def tree(frame=0):
+    """Broadleaf with a rooted trunk, visible limbs and a layered canopy."""
     img = new(152, 184)
     d = ImageDraw.Draw(img)
     r = rnd(101)
     sway = [0, 1, 2, 1][frame]
     cx = 76 + sway
     gy = 182
-    # trunk with root flare
-    d.polygon([(cx - 15, gy), (cx + 15, gy), (cx + 7, 96), (cx - 7, 96)], fill=P["bark_d"])
-    d.polygon([(cx - 11, gy), (cx + 8, gy), (cx + 4, 97), (cx - 3, 97)], fill=P["bark"])
-    for y in range(100, gy - 2, 9):
-        d.line([(cx - 7, y), (cx + 5, y + 1)], fill=P["bark_l"])
-    d.line([(cx - 6, gy), (cx - 26, gy - 2)], fill=P["bark_d"], width=6)
-    d.line([(cx + 7, gy), (cx + 25, gy - 2)], fill=P["bark_d"], width=6)
-    d.line([(cx - 8, gy - 1), (cx - 24, gy - 4)], fill=P["bark"], width=3)
-    # branch stubs
-    d.line([(cx - 6, 120), (cx - 30, 104)], fill=P["bark_d"], width=5)
-    d.line([(cx + 6, 112), (cx + 30, 96)], fill=P["bark_d"], width=5)
-    # canopy: dense layered masses
-    leaf_cluster(d, cx - 34, 84, 30, r)
-    leaf_cluster(d, cx + 34, 78, 30, r)
-    leaf_cluster(d, cx - 12, 94, 26, r)
-    leaf_cluster(d, cx + 16, 98, 24, r)
-    leaf_cluster(d, cx - 2, 52, 38, r)
-    leaf_cluster(d, cx - 42, 44, 22, r)
-    leaf_cluster(d, cx + 44, 46, 22, r)
-    leaf_cluster(d, cx - 20, 24, 24, r)
-    leaf_cluster(d, cx + 22, 28, 24, r)
-    leaf_cluster(d, cx, 12, 20, r)
-    # hanging vines
-    for vx, vl in ((cx - 48, 26), (cx + 46, 34), (cx - 20, 18)):
+    # root flare and trunk
+    d.polygon([(cx - 17, gy), (cx + 17, gy), (cx + 8, 92), (cx - 8, 92)], fill=P["bark_d"])
+    d.polygon([(cx - 12, gy - 1), (cx + 9, gy - 1), (cx + 4, 93), (cx - 4, 93)], fill=P["bark"])
+    d.polygon([(cx - 9, gy - 2), (cx + 1, gy - 2), (cx - 1, 94), (cx - 6, 94)], fill=P["bark_l"])
+    for y in range(98, gy - 3, 7):
+        w = 2 + (y % 3)
+        d.line([(cx - 7, y), (cx - 7 + w, y + 1)], fill=P["bark_d"])
+        d.line([(cx + 2, y + 3), (cx + 5, y + 3)], fill=P["bark_l"])
+    # roots crawling over the ground
+    for sgn, length in ((-1, 26), (1, 24)):
+        d.line([(cx + sgn * 6, gy - 1), (cx + sgn * length, gy - 3)],
+               fill=P["bark_d"], width=5)
+        d.line([(cx + sgn * 6, gy - 2), (cx + sgn * (length - 3), gy - 4)],
+               fill=P["bark"], width=2)
+    # limbs reaching into the crown
+    d.line([(cx - 5, 124), (cx - 34, 102), (cx - 48, 84)], fill=P["bark_d"], width=6)
+    d.line([(cx + 5, 116), (cx + 34, 94), (cx + 46, 78)], fill=P["bark_d"], width=6)
+    d.line([(cx - 4, 122), (cx - 33, 101)], fill=P["bark"], width=3)
+    d.line([(cx + 4, 114), (cx + 33, 93)], fill=P["bark"], width=3)
+    # canopy back-to-front; each frame re-seeds the blobs so neighbouring
+    # trees and the sway cycle do not repeat the same silhouette
+    jx = [0, 2, -1, 1][frame]
+    jy = [0, -1, 1, 0][frame]
+    canopy(d, cx - 44, 62 + jy, 22, r, 601 + frame * 17)
+    canopy(d, cx + 44, 58 - jy, 22, r, 602 + frame * 19)
+    canopy(d, cx - 30 + jx, 88, 26, r, 603 + frame * 23)
+    canopy(d, cx + 30 + jx, 86, 27, r, 604 + frame * 29)
+    canopy(d, cx - 14, 52 + jy, 28, r, 605 + frame * 31)
+    canopy(d, cx + 18, 46 + jy, 26, r, 606 + frame * 37)
+    canopy(d, cx - 2 + jx, 78, 34, r, 607 + frame * 41)
+    canopy(d, cx + 2 + jx, 28, 24, r, 608 + frame * 43)
+    canopy(d, cx - 26, 24 + jy, 19, r, 609 + frame * 47)
+    canopy(d, cx + 26, 22 + jy, 19, r, 610 + frame * 53)
+    # hanging vines and a few loose leaves
+    for vx, vl in ((cx - 52, 30), (cx + 50, 36), (cx - 24, 20), (cx + 30, 16)):
         for k in range(vl):
-            d.point((vx + int(math.sin(k * 0.7) * 1.5), 58 + k), fill=P["leaf_deep"])
-    out = add_outline(img, P["outline"], 1)
-    return out
+            d.point((vx + int(math.sin(k * 0.7 + frame) * 1.6), 62 + k), fill=P["leaf_deep"])
+            if k % 4 == 0:
+                d.point((vx + 1 + int(math.sin(k * 0.7) * 1.6), 62 + k), fill=P["leaf_d"])
+    for _ in range(6):
+        d.point((r.randrange(cx - 44, cx + 44), r.randrange(18, 96)), fill=P["leaf_hi"])
+    return add_outline(img, P["outline"], 1)
 
 
 def palm(frame=0):
@@ -384,13 +530,20 @@ def palm(frame=0):
 
 
 def bush(frame):
+    """Understory shrub: three leaf masses, lit crown, a few red berries."""
     img = new(48, 40)
     d = ImageDraw.Draw(img)
     r = rnd(77 + frame // 2)
     sway = [0, 1, 0, -1][frame]
-    leaf_cluster(d, 18 + sway, 24, 12, r)
-    leaf_cluster(d, 30 + sway, 22, 13, r)
-    leaf_cluster(d, 24 + sway, 16, 10, r)
+    d.ellipse([7 + sway, 30, 42 + sway, 38], fill=(38, 58, 40, 90))
+    canopy(d, 17 + sway, 26, 12, r, 731 + frame)
+    canopy(d, 31 + sway, 24, 13, r, 741 + frame)
+    canopy(d, 24 + sway, 15, 11, r, 751 + frame)
+    for i in range(4):
+        bx = 12 + (i * 7) % 24 + sway
+        by = 20 + (i * 5) % 10
+        d.point((bx, by), fill=(196, 78, 70, 255))
+        d.point((bx + 1, by + 1), fill=(140, 48, 48, 255))
     return add_outline(img, P["outline"], 1)
 
 
@@ -417,18 +570,40 @@ def fern(frame=0):
 
 
 def rock(size=1):
+    """Faceted boulder: flat planes, a lit top, moss in the damp crevices."""
     w = int(20 * size)
     h = int(16 * size)
     img = new(w + 4, h + 4)
     d = ImageDraw.Draw(img)
     r = rnd(int(size * 1000) + 7)
+    cx, cy = (w + 4) // 2, (h + 4) // 2 + 1
     d.ellipse([1, 3, w, h + 1], fill=P["rock_d"])
-    d.ellipse([1, 1, w - 2, h - 2], fill=P["rock"])
-    d.ellipse([3, 2, w // 2, h // 2], fill=P["rock_l"])
+    # main body as a polygon so it does not read as a pebble
+    pts = []
+    for i in range(7):
+        a = -math.pi * 0.85 + i * (math.tau * 0.78 / 6)
+        rr = 0.78 + 0.22 * math.sin(i * 2.3 + size)
+        pts.append((cx + math.cos(a) * (w * 0.52 * rr),
+                    cy + math.sin(a) * (h * 0.48 * rr)))
+    d.polygon(pts, fill=P["rock_d"])
+    inner = [(x * 0.97 + cx * 0.03, y * 0.97 + cy * 0.03) for x, y in pts]
+    d.polygon(inner, fill=P["rock"])
+    # lit top-left facet + shadowed lower-right facet
+    d.polygon([(cx - w * 0.42, cy - h * 0.1), (cx - w * 0.16, cy - h * 0.42),
+               (cx + w * 0.12, cy - h * 0.2), (cx - w * 0.2, cy + h * 0.04)],
+              fill=P["rock_l"])
+    d.polygon([(cx + w * 0.12, cy - h * 0.2), (cx + w * 0.42, cy - h * 0.02),
+               (cx + w * 0.2, cy + h * 0.34), (cx - w * 0.05, cy + h * 0.14)],
+              fill=darken(P["rock"], 0.16))
     dither(d, (2, 2, w - 2, h - 2), P["rock_d"], 0.08, r)
+    for _ in range(3):
+        x = r.randrange(4, max(5, w - 4))
+        y = r.randrange(4, max(5, h - 2))
+        d.line([(x, y), (x + 2, y + 2)], fill=darken(P["rock"], 0.28))
     if size > 1:
-        d.ellipse([2, h - 6, w // 2, h], fill=P["moss"])
-        dither(d, (2, h - 6, w // 2, h), P["leaf_l"], 0.2, r)
+        d.ellipse([3, h - 7, w * 0.55, h], fill=P["moss"])
+        dither(d, (3, h - 7, int(w * 0.55), h), P["leaf_l"], 0.22, r)
+        dither(d, (3, h - 7, int(w * 0.55), h), P["leaf_deep"], 0.12, r, 3)
     return add_outline(img, P["outline"], 1)
 
 
@@ -437,9 +612,14 @@ def stump():
     d = ImageDraw.Draw(img)
     d.rectangle([4, 8, 26, 24], fill=P["bark_d"])
     d.rectangle([6, 9, 24, 23], fill=P["bark"])
+    for y in range(12, 23, 4):
+        d.line([(7, y), (23, y)], fill=P["bark_d"])
     d.ellipse([4, 3, 26, 12], fill=P["bark_l"])
     d.ellipse([9, 5, 21, 10], fill=P["wood_l"])
+    for k in range(7, 20, 4):
+        d.arc([k - 3, 6, k + 3, 9], 0, 180, fill=P["bark_d"])
     d.ellipse([13, 6, 17, 9], fill=P["bark_d"])
+    d.point((11, 4), fill=P["moss"])
     return add_outline(img, P["outline"], 1)
 
 
@@ -450,23 +630,27 @@ def logpile():
         d.rounded_rectangle([2, 14 + i * 6, 54, 28 + i * 6], radius=5, fill=P["bark_d"])
         d.rounded_rectangle([4, 15 + i * 6, 50, 26 + i * 6], radius=4, fill=P["bark"])
         d.ellipse([2, 14 + i * 6, 12, 26 + i * 6], fill=P["wood_l"])
+        d.ellipse([4, 16 + i * 6, 10, 24 + i * 6], fill=P["wood"])
     return add_outline(img, P["outline"], 1)
 
 
 def flowers():
+    """A small bed of mixed blooms, each with a lit centre and stem."""
     img = new(32, 24)
     d = ImageDraw.Draw(img)
     r = rnd(5)
-    for i in range(5):
-        x = r.randrange(3, 29)
-        y = r.randrange(6, 22)
-        col = P["flower"] if i % 2 == 0 else P["flower2"]
-        d.line([(x, y), (x, y + 3)], fill=P["leaf_d"])
-        d.point((x, y), fill=col)
-        d.point((x - 1, y + 1), fill=col)
-        d.point((x + 1, y + 1), fill=col)
-        d.point((x, y + 2), fill=col)
-        d.point((x, y + 1), fill=P["glow"])
+    spots = [(5, 19), (12, 14), (20, 17), (26, 12), (16, 21)]
+    for i, (x, y) in enumerate(spots):
+        col = [P["flower"], P["flower2"], (196, 164, 226, 255), P["flower"]][i % 4]
+        h = r.randrange(3, 6)
+        d.line([(x, y), (x, y - h)], fill=P["leaf_d"])
+        d.line([(x, y - h + 2), (x + 2, y - h + 1)], fill=P["leaf"])
+        by = y - h
+        for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
+            d.point((x + dx, by + dy), fill=col)
+        d.point((x, by), fill=(252, 240, 196, 255))
+    for _ in range(10):
+        d.point((r.randrange(2, 30), r.randrange(14, 23)), fill=P["grass_l"])
     return img
 
 
@@ -502,35 +686,119 @@ def crate():
     d.rectangle([2, 3, 27, 30], fill=P["wood_d"])
     d.rectangle([4, 5, 25, 28], fill=P["wood"])
     for i in range(3):
-        d.line([(4, 8 + i * 8), (25, 8 + i * 8)], fill=P["wood_d"])
-    d.line([(4, 5), (25, 28)], fill=P["wood_l"])
-    d.line([(25, 5), (4, 28)], fill=P["wood_l"])
+        d.line([(4, 8 + i * 8), (25, 8 + i * 8)], fill=darken(P["wood"], 0.2))
+        d.line([(5, 9 + i * 8), (24, 9 + i * 8)], fill=P["wood_l"])
+    d.line([(4, 5), (25, 28)], fill=P["wood_l"], width=2)
+    d.line([(25, 5), (4, 28)], fill=P["wood_l"], width=2)
+    for p in ((4, 4), (25, 4), (4, 28), (25, 28)):
+        d.point(p, fill=(70, 52, 38, 255))
+    return add_outline(img, P["outline"], 1)
+
+
+def bench():
+    """Village bench: two plank seats, iron legs, a little weathering."""
+    img = new(48, 28)
+    d = ImageDraw.Draw(img)
+    for y in (6, 12):
+        d.rectangle([2, y, 45, y + 5], fill=P["wood_d"])
+        d.rectangle([3, y + 1, 44, y + 4], fill=P["wood"])
+        d.line([(4, y + 1), (43, y + 1)], fill=P["wood_l"])
+    for x in (7, 37):
+        d.rectangle([x, 17, x + 3, 26], fill=(66, 60, 56, 255))
+        d.rectangle([x, 17, x + 2, 25], fill=(96, 90, 84, 255))
+        d.line([(x - 2, 26), (x + 6, 26)], fill=(66, 60, 56, 255))
+    d.line([(7, 8), (7, 16)], fill=P["wood_d"], width=2)
+    d.line([(38, 8), (38, 16)], fill=P["wood_d"], width=2)
+    return add_outline(img, P["outline"], 1)
+
+
+def flowerbox():
+    """Low planter of blooms that matches the window boxes on the cottages."""
+    img = new(40, 22)
+    d = ImageDraw.Draw(img)
+    d.rectangle([2, 10, 37, 20], fill=P["wood_d"])
+    d.rectangle([3, 11, 36, 19], fill=(148, 104, 66, 255))
+    d.line([(4, 11), (35, 11)], fill=P["wood_l"])
+    r = rnd(313)
+    for i in range(9):
+        x = 5 + i * 4 + r.randint(-1, 1)
+        y = 6 + r.randint(0, 3)
+        d.line([(x, 11), (x, y)], fill=(96, 146, 74, 255))
+        col = [P["flower"], P["flower2"], (198, 170, 230, 255)][i % 3]
+        d.point((x, y), fill=col)
+        d.point((x + 1, y + 1), fill=col)
+        d.point((x, y - 1), fill=(252, 240, 200, 255))
+    return add_outline(img, P["outline"], 1)
+
+
+def wood_stack():
+    img = new(50, 38)
+    d = ImageDraw.Draw(img)
+    rows = [(24, 6), (18, 5), (12, 4)]
+    for ri, (y, n) in enumerate(rows):
+        for k in range(n):
+            x = 4 + k * 8 + (ri % 2) * 3
+            d.ellipse([x, y, x + 9, y + 9], fill=P["bark_d"])
+            d.ellipse([x + 1, y + 1, x + 8, y + 8], fill=P["bark"])
+            d.ellipse([x + 3, y + 3, x + 6, y + 6], fill=P["wood_l"])
+    return add_outline(img, P["outline"], 1)
+
+
+def gate():
+    """Open fence gate marking the field boundary."""
+    img = new(60, 44)
+    d = ImageDraw.Draw(img)
+    for x in (3, 47):
+        d.rectangle([x, 4, x + 6, 42], fill=P["wood_d"])
+        d.rectangle([x + 1, 5, x + 5, 41], fill=P["wood"])
+        d.line([(x + 2, 6), (x + 2, 40)], fill=P["wood_l"])
+    # open leaf swinging to the left
+    d.polygon([(9, 10), (30, 16), (30, 26), (9, 32)], fill=P["wood_d"])
+    d.polygon([(10, 12), (28, 17), (28, 25), (10, 30)], fill=P["wood"])
+    for y in (16, 22, 28):
+        d.line([(11, y), (27, y + 2)], fill=P["wood_l"])
+    d.line([(31, 20), (45, 20)], fill=(66, 58, 52, 255), width=2)
+    d.point((45, 20), fill=(120, 112, 104, 255))
     return add_outline(img, P["outline"], 1)
 
 
 def barrel():
     img = new(26, 30)
     d = ImageDraw.Draw(img)
-    d.rectangle([3, 4, 22, 28], fill=P["wood_d"])
-    d.ellipse([3, 1, 22, 15], fill=P["wood_d"])
-    d.ellipse([4, 2, 21, 14], fill=P["wood"])
-    d.rectangle([4, 6, 21, 27], fill=P["wood"])
-    d.line([(4, 10), (21, 10)], fill=(58, 48, 46, 255), width=2)
-    d.line([(4, 22), (21, 22)], fill=(58, 48, 46, 255), width=2)
-    d.ellipse([7, 4, 18, 10], fill=P["wood_l"])
+    # staves curve out in the middle, iron hoops top and bottom
+    d.polygon([(4, 6), (21, 6), (23, 16), (21, 27), (4, 27), (2, 16)], fill=P["wood_d"])
+    d.polygon([(5, 7), (20, 7), (21, 16), (20, 26), (5, 26), (4, 16)], fill=P["wood"])
+    for k in range(4):
+        x0 = 7 + k * 3
+        d.line([(x0, 7), (x0 - 1 if k < 2 else x0 + 1, 26)], fill=darken(P["wood"], 0.18))
+    d.line([(6, 9), (6, 24)], fill=P["wood_l"])
+    for y in (8, 23):
+        d.line([(4, y), (21, y)], fill=(66, 62, 60, 255), width=2)
+        d.line([(5, y - 1), (20, y - 1)], fill=(112, 108, 104, 255))
+    d.ellipse([4, 2, 21, 12], fill=P["wood_d"])
+    d.ellipse([5, 3, 20, 11], fill=P["wood_l"])
+    d.ellipse([8, 4, 17, 9], fill=P["wood"])
+    d.point((9, 5), fill=(196, 158, 104, 255))
     return add_outline(img, P["outline"], 1)
 
 
 def fence():
+    """Split-rail fence: chamfered posts, two rails, nails and grain."""
     img = new(64, 34)
     d = ImageDraw.Draw(img)
     for x in (4, 30, 56):
         d.rectangle([x, 8, x + 5, 32], fill=P["wood_d"])
         d.rectangle([x + 1, 9, x + 4, 31], fill=P["wood"])
+        d.line([(x + 2, 10), (x + 2, 30)], fill=P["wood_l"])
         d.polygon([(x, 8), (x + 2, 4), (x + 5, 8)], fill=P["wood_l"])
+        d.point((x + 3, 14), fill=(66, 50, 38, 255))
+        d.point((x + 3, 25), fill=(66, 50, 38, 255))
     for y in (14, 24):
         d.rectangle([0, y, 63, y + 4], fill=P["wood_d"])
         d.rectangle([0, y + 1, 63, y + 3], fill=P["wood"])
+        d.line([(1, y + 1), (62, y + 1)], fill=P["wood_l"])
+        for k in range(6):
+            d.point((5 + k * 10, y + 3), fill=darken(P["wood"], 0.22))
     return add_outline(img, P["outline"], 1)
 
 
@@ -539,55 +807,93 @@ def signpost():
     d = ImageDraw.Draw(img)
     d.rectangle([15, 14, 19, 38], fill=P["wood_d"])
     d.rectangle([16, 15, 18, 37], fill=P["wood"])
+    d.line([(17, 16), (17, 36)], fill=P["wood_l"])
     d.rectangle([2, 4, 32, 18], fill=P["wood_d"])
     d.rectangle([3, 5, 31, 17], fill=P["wood_l"])
+    d.line([(4, 6), (30, 6)], fill=(196, 158, 108, 255))
     for i in range(3):
-        d.line([(6, 8 + i * 3), (27, 8 + i * 3)], fill=P["wood_d"])
+        d.line([(6, 8 + i * 3), (27 - (i % 2) * 5, 8 + i * 3)], fill=P["wood_d"])
     d.line([(2, 4), (10, 11), (2, 18)], fill=P["wood_d"])
+    d.point((28, 9), fill=(70, 52, 38, 255))
     return add_outline(img, P["outline"], 1)
 
 
 def campfire(frame):
     img = new(34, 36)
     d = ImageDraw.Draw(img)
-    d.ellipse([2, 24, 32, 34], fill=(66, 58, 54, 255))
+    d.ellipse([2, 24, 32, 34], fill=(64, 56, 52, 255))
+    for i in range(6):
+        a = i * math.tau / 6
+        sx = 17 + math.cos(a) * 12
+        sy = 28 + math.sin(a) * 4
+        d.ellipse([sx - 4, sy - 3, sx + 4, sy + 3], fill=P["rock"] if i % 2 else P["rock_l"])
+    d.line([(7, 30), (27, 23)], fill=P["bark_d"], width=5)
+    d.line([(7, 23), (27, 30)], fill=P["bark"], width=5)
+    d.line([(8, 29), (26, 24)], fill=P["bark_l"], width=2)
+    h = [9, 12, 10, 8][frame] + 6
+    d.polygon([(17, 23 - h), (24, 19), (21, 25), (16, 22)], fill=P["ember"])
+    d.polygon([(17, 22 - h + 3), (21, 14), (13, 22)], fill=P["glow"])
+    d.polygon([(17, 20), (19, 11), (14, 20)], fill=(252, 238, 176, 255))
+    d.point((19, 17), fill=(255, 252, 226, 255))
     for i in range(4):
-        d.ellipse([5 + i * 6, 21, 12 + i * 6, 28], fill=P["rock"])
-    d.line([(7, 29), (27, 23)], fill=P["bark_d"], width=4)
-    d.line([(7, 23), (27, 29)], fill=P["bark"], width=4)
-    h = [8, 11, 9, 7][frame] + 5
-    d.polygon([(17, 22 - h), (23, 18), (21, 24), (17, 22)], fill=P["ember"])
-    d.polygon([(17, 22 - h + 3), (20, 14), (14, 22)], fill=P["glow"])
-    d.polygon([(17, 20), (19, 12), (15, 20)], fill=(252, 238, 176, 255))
-    for i in range(3):
-        d.point((14 + i * 4, 8 - (i % 2) * 6), fill=P["ember"])
+        d.point((13 + i * 3, 9 - (i % 2) * 7 - frame % 2), fill=P["ember"])
     return add_outline(img, P["outline"], 1)
 
 
-def lantern():
-    img = new(26, 78)
+def lantern(post=True, frame=0):
+    """Wrought lantern on a post (or hanging). Glass flickers per frame."""
+    img = new(26, 82 if post else 34)
     d = ImageDraw.Draw(img)
-    d.rectangle([11, 26, 15, 76], fill=P["wood_d"])
-    d.rectangle([12, 27, 14, 75], fill=P["wood"])
-    d.rectangle([8, 10, 18, 26], fill=(58, 52, 48, 255))
-    d.rectangle([9, 12, 17, 24], fill=P["glow"])
-    d.rectangle([10, 14, 16, 22], fill=(252, 238, 180, 255))
-    d.polygon([(6, 10), (20, 10), (17, 4), (9, 4)], fill=P["stone_d"])
+    top = 8 if post else 4
+    if post:
+        d.rectangle([11, 30, 15, 80], fill=P["wood_d"])
+        d.rectangle([12, 31, 14, 79], fill=P["wood"])
+        d.line([(13, 32), (13, 78)], fill=P["wood_l"])
+        d.rectangle([8, 76, 18, 80], fill=P["stone_d"])
+        d.rectangle([9, 77, 17, 79], fill=P["stone"])
+        d.line([(13, 12), (13, 30)], fill=(62, 56, 52, 255), width=2)
+    else:
+        d.line([(13, 0), (13, top + 4)], fill=(62, 56, 52, 255), width=2)
+    box_y = top + 4
+    d.rectangle([8, box_y, 18, box_y + 16], fill=(52, 48, 46, 255))
+    glow = [(250, 214, 140, 255), (252, 224, 158, 255), (248, 206, 128, 255)][frame % 3]
+    d.rectangle([9, box_y + 2, 17, box_y + 14], fill=glow)
+    d.rectangle([10, box_y + 3, 16, box_y + 13], fill=(255, 244, 196, 255))
+    d.line([(13, box_y + 2), (13, box_y + 14)], fill=(88, 62, 40, 255))
+    d.polygon([(6, box_y), (20, box_y), (17, box_y - 5), (9, box_y - 5)], fill=(64, 60, 58, 255))
+    d.line([(9, box_y - 5), (17, box_y - 5)], fill=(104, 98, 92, 255))
+    d.line([(8, box_y + 16), (18, box_y + 16)], fill=(64, 60, 58, 255))
     return add_outline(img, P["outline"], 1)
 
 
 def well():
+    """Stone well with a shingled hood, winch and bucket."""
     img = new(64, 66)
     d = ImageDraw.Draw(img)
-    d.ellipse([2, 34, 62, 62], fill=P["rock_d"])
-    d.ellipse([5, 28, 59, 54], fill=P["rock"])
-    d.ellipse([10, 31, 54, 48], fill=(30, 46, 54, 255))
-    d.ellipse([14, 34, 50, 44], fill=(44, 78, 92, 255))
-    for x in (8, 52):
-        d.rectangle([x, 6, x + 4, 36], fill=P["wood_d"])
-        d.rectangle([x + 1, 7, x + 3, 35], fill=P["wood"])
+    d.ellipse([2, 36, 62, 64], fill=(38, 36, 44, 110))
+    d.ellipse([2, 32, 62, 60], fill=P["rock_d"])
+    d.ellipse([5, 27, 59, 53], fill=P["rock"])
+    # individual stones around the rim
+    for i in range(14):
+        a = i * math.tau / 14
+        sx = 32 + math.cos(a) * 25
+        sy = 40 + math.sin(a) * 13
+        d.ellipse([sx - 4, sy - 3, sx + 4, sy + 3], fill=P["stone"] if i % 2 else P["rock_l"])
+        d.point((sx - 1, sy - 2), fill=P["stone_l"])
+    d.ellipse([10, 29, 54, 46], fill=(28, 42, 50, 255))
+    d.ellipse([14, 32, 50, 42], fill=(44, 82, 96, 255))
+    d.arc([16, 33, 48, 41], 200, 340, fill=(96, 150, 158, 255), width=1)
+    for x in (9, 51):
+        d.rectangle([x, 6, x + 4, 34], fill=P["wood_d"])
+        d.rectangle([x + 1, 7, x + 3, 33], fill=P["wood"])
     d.polygon([(2, 14), (62, 14), (52, 2), (12, 2)], fill=P["thatch_d"])
     d.polygon([(4, 12), (60, 12), (50, 4), (14, 4)], fill=P["thatch"])
+    for k in range(3):
+        d.line([(8 + k, 10 + k), (56 - k, 10 + k)], fill=P["thatch_l"])
+    d.line([(10, 20), (54, 20)], fill=(72, 54, 38, 255), width=2)
+    d.line([(32, 20), (32, 30)], fill=(96, 76, 54, 255))
+    d.rectangle([27, 30, 37, 38], fill=P["wood_d"])
+    d.rectangle([28, 31, 36, 37], fill=P["wood_l"])
     return add_outline(img, P["outline"], 1)
 
 
@@ -607,58 +913,112 @@ def totem():
 
 
 def hut(style=0):
+    """Plaster-and-timber cottage on a stone footing.
+
+    Three styles share one silhouette so the village reads as built by the
+    same hands: plaster walls with dark beams, clay-tile or thatch roofing,
+    shutters, a flower box, and a chimney with a curl of smoke.
+    """
     w, h = 176, 168
     img = new(w, h)
     d = ImageDraw.Draw(img)
     r = rnd(400 + style)
-    bx0, bx1 = 22, 154
-    body_top = 96
-    # stilts / foundation
-    d.rectangle([bx0, body_top, bx1, 156], fill=P["wood_d"])
-    d.rectangle([bx0 + 3, body_top + 2, bx1 - 3, 154], fill=(126, 96, 62, 255))
-    for x in range(bx0 + 8, bx1 - 4, 14):
-        d.line([(x, body_top + 3), (x, 152)], fill=(102, 76, 50, 255))
-    # door
+    bx0, bx1 = 20, 156
+    body_top = 92
+    # stone footing
+    d.rectangle([bx0 - 2, 148, bx1 + 2, 160], fill=P["stone_d"])
+    for x in range(bx0, bx1, 15):
+        d.rectangle([x, 150, x + 13, 157], fill=P["stone"])
+        d.line([(x + 1, 150), (x + 11, 150)], fill=P["stone_l"])
+    # plaster wall
+    d.rectangle([bx0, body_top, bx1, 150], fill=P["plaster_d"])
+    d.rectangle([bx0 + 2, body_top + 2, bx1 - 2, 148], fill=P["plaster"])
+    # timber frame
+    for x in (bx0 + 2, bx1 - 8, w // 2 - 42, w // 2 + 34):
+        d.rectangle([x, body_top + 2, x + 5, 148], fill=P["wood_d"])
+        d.line([(x + 1, body_top + 2), (x + 1, 147)], fill=P["wood"])
+    for y in (body_top + 4, 112, 138):
+        d.rectangle([bx0 + 2, y, bx1 - 2, y + 4], fill=P["wood_d"])
+    # door with plank grain and warm light spilling under it
     dx = w // 2
-    d.rectangle([dx - 15, 112, dx + 15, 156], fill=(48, 34, 30, 255))
-    d.rectangle([dx - 12, 116, dx + 12, 156], fill=(86, 58, 42, 255))
-    d.line([(dx, 118), (dx, 154)], fill=(48, 34, 30, 255))
-    d.point((dx + 7, 134), fill=P["glow"])
-    # window with warm light
-    for wx in (dx - 52, dx + 34):
-        d.rectangle([wx, 116, wx + 22, 136], fill=(48, 34, 30, 255))
-        d.rectangle([wx + 2, 118, wx + 20, 134], fill=(246, 190, 96, 255))
-        d.rectangle([wx + 2, 118, wx + 20, 126], fill=(252, 220, 148, 255))
-        d.line([(wx + 11, 118), (wx + 11, 134)], fill=(74, 48, 34, 255))
-        d.line([(wx + 2, 126), (wx + 20, 126)], fill=(74, 48, 34, 255))
-    # thatch roof
-    roof = [(4, 102), (w - 4, 102), (w - 26, 34), (92, 6), (26, 34)]
-    d.polygon(roof, fill=P["thatch_d"])
-    inner = [(14, 98), (w - 14, 98), (w - 30, 40), (92, 12), (30, 40)]
-    d.polygon(inner, fill=P["thatch"])
-    for i in range(14):
-        y = 42 + i * 4
-        d.line([(14 + i, y + 6), (w - 14 - i, y + 6)], fill=P["thatch_d"])
-        d.line([(16 + i, y + 4), (w - 16 - i, y + 4)], fill=P["thatch_l"])
-    # roof ridge + support posts
-    d.line([(30, 38), (w - 30, 38)], fill=P["wood_d"], width=3)
-    for x in (bx0 + 2, bx1 - 6):
-        d.rectangle([x, 100, x + 5, 156], fill=P["wood_d"])
-        d.rectangle([x + 1, 101, x + 4, 155], fill=P["wood"])
-    # hanging lantern
-    d.line([(w - 40, 104), (w - 40, 112)], fill=P["wood_d"])
-    d.rectangle([w - 44, 112, w - 36, 120], fill=(56, 48, 44, 255))
-    d.rectangle([w - 42, 113, w - 38, 119], fill=P["glow"])
-    # roof moss
-    for _ in range(26):
-        x = r.randrange(30, w - 30)
-        y = r.randrange(40, 90)
-        d.point((x, y), fill=(96, 132, 66, 255))
-    if style == 1:
-        d.rectangle([w // 2 - 30, 66, w // 2 + 30, 78], fill=P["accent_wood"] if False else (108, 64, 44, 255))
-        d.line([(w // 2 - 30, 72), (w // 2 + 30, 72)], fill=(196, 148, 62, 255))
+    d.rectangle([dx - 16, 106, dx + 16, 150], fill=(44, 32, 28, 255))
+    d.rectangle([dx - 13, 109, dx + 13, 149], fill=(96, 64, 44, 255))
+    for k in range(3):
+        d.line([(dx - 10 + k * 8, 110), (dx - 10 + k * 8, 148)], fill=(74, 48, 34, 255))
+    d.line([(dx - 13, 109), (dx + 13, 109)], fill=(126, 88, 60, 255))
+    d.point((dx + 8, 128), fill=P["glow"])
+    d.line([(dx - 11, 149), (dx + 11, 149)], fill=(250, 196, 108, 120))
+    # shuttered windows, lit from inside
+    for wx in (dx - 54, dx + 32):
+        d.rectangle([wx - 2, 108, wx + 24, 132], fill=P["wood_d"])
+        d.rectangle([wx, 110, wx + 22, 130], fill=(48, 36, 30, 255))
+        d.rectangle([wx + 2, 112, wx + 20, 128], fill=P["glass"])
+        d.rectangle([wx + 2, 112, wx + 20, 119], fill=(252, 224, 156, 255))
+        d.line([(wx + 11, 112), (wx + 11, 128)], fill=(74, 48, 34, 255))
+        d.line([(wx + 2, 122), (wx + 20, 122)], fill=(74, 48, 34, 255))
+        # shutters folded back to either side
+        for sx0 in (wx - 9, wx + 22):
+            d.rectangle([sx0, 110, sx0 + 7, 130], fill=(128, 86, 56, 255))
+            d.line([(sx0 + 1, 110), (sx0 + 1, 130)], fill=(96, 62, 42, 255))
+            d.line([(sx0 + 3, 112), (sx0 + 3, 128)], fill=(158, 112, 72, 255))
+        # flower box
+        d.rectangle([wx - 1, 130, wx + 23, 136], fill=P["wood_d"])
+        d.line([(wx, 131), (wx + 22, 131)], fill=P["wood_l"])
+        for k in range(4):
+            fx = wx + 3 + k * 5
+            d.point((fx, 128), fill=P["flower2"] if k % 2 else P["flower"])
+            d.point((fx + 1, 129), fill=(126, 172, 82, 255))
+    # roof: thatch for style 2, clay tile otherwise
     if style == 2:
-        # totem mask above door
+        roof = [(2, 100), (w - 2, 100), (w - 24, 34), (92, 6), (24, 34)]
+        d.polygon(roof, fill=P["thatch_d"])
+        inner = [(12, 96), (w - 12, 96), (w - 28, 40), (92, 12), (28, 40)]
+        d.polygon(inner, fill=P["thatch"])
+        for i in range(13):
+            y = 42 + i * 4
+            d.line([(14 + i, y + 6), (w - 14 - i, y + 6)], fill=P["thatch_d"])
+            d.line([(16 + i, y + 4), (w - 16 - i, y + 4)], fill=P["thatch_l"])
+        d.line([(28, 38), (w - 28, 38)], fill=P["wood_d"], width=3)
+    else:
+        roof = [(0, 102), (w, 102), (w - 26, 38), (92, 8), (26, 38)]
+        d.polygon(roof, fill=P["tile_red_d"])
+        inner = [(10, 98), (w - 10, 98), (w - 30, 44), (92, 14), (30, 44)]
+        d.polygon(inner, fill=P["tile_red"])
+        # shingled courses, each with a lit upper lip
+        for i in range(12):
+            y = 44 + i * 4
+            d.line([(12 + i, y + 5), (w - 12 - i, y + 5)], fill=P["tile_red_d"])
+            d.line([(14 + i, y + 3), (w - 14 - i, y + 3)], fill=P["tile_red_l"])
+        for i in range(0, 12, 2):
+            y = 46 + i * 4
+            for x in range(20 + i, w - 20 - i, 11):
+                d.point((x, y), fill=P["tile_red_d"])
+        d.line([(26, 40), (w - 26, 40)], fill=(86, 44, 38, 255), width=3)
+        d.line([(26, 39), (w - 26, 39)], fill=P["tile_red_l"], width=1)
+    # gable trim + chimney
+    d.line([(92, 10), (92, 40)], fill=P["wood_d"], width=2)
+    d.rectangle([w - 58, 20, w - 40, 56], fill=P["stone_d"])
+    d.rectangle([w - 56, 22, w - 42, 54], fill=P["stone"])
+    for k in range(4):
+        d.line([(w - 56, 28 + k * 7), (w - 42, 28 + k * 7)], fill=P["stone_l"])
+    for k in range(3):
+        d.point((w - 50 + (k % 2) * 4, 14 - k * 4), fill=(214, 214, 210, 90 - k * 20))
+    # hanging lantern by the door
+    d.line([(bx1 - 22, 100), (bx1 - 22, 108)], fill=P["wood_d"])
+    d.rectangle([bx1 - 27, 108, bx1 - 17, 118], fill=(56, 48, 44, 255))
+    d.rectangle([bx1 - 25, 110, bx1 - 19, 117], fill=P["glow"])
+    # roof moss and weathering
+    for _ in range(30):
+        x = r.randrange(34, w - 34)
+        y = r.randrange(46, 92)
+        if r.random() < 0.5:
+            d.point((x, y), fill=(96, 132, 66, 255))
+    if style == 1:
+        # carved sign over the door
+        d.rectangle([w // 2 - 28, 98, w // 2 + 28, 108], fill=P["wood_d"])
+        d.rectangle([w // 2 - 26, 100, w // 2 + 26, 106], fill=(168, 122, 76, 255))
+        d.line([(w // 2 - 14, 103), (w // 2 + 14, 103)], fill=(116, 80, 52, 255))
+    if style == 2:
         d.polygon([(dx - 12, 100), (dx, 88), (dx + 12, 100)], fill=(166, 106, 54, 255))
         d.point((dx - 4, 96), fill=P["glow"])
         d.point((dx + 4, 96), fill=P["glow"])
@@ -715,9 +1075,14 @@ def build_props():
     save(barrel(), "props/barrel.png")
     save(fence(), "props/fence.png")
     save(signpost(), "props/sign.png")
+    save(bench(), "props/bench.png")
+    save(flowerbox(), "props/flowerbox.png")
+    save(wood_stack(), "props/wood_stack.png")
+    save(gate(), "props/gate.png")
     for i in range(4):
         save(campfire(i), f"props/campfire_{i}.png")
-    save(lantern(), "props/lantern.png")
+    for i in range(3):
+        save(lantern(post=True, frame=i), f"props/lantern_{i}.png")
     save(well(), "props/well.png")
     save(totem(), "props/totem.png")
     for i in range(3):
@@ -761,8 +1126,17 @@ def build_props():
                   "collision": [64, 8, 0, -4], "occluder": False},
         "sign": {"frames": 1, "fps": 1, "size": [38, 44], "origin": [19, 42],
                  "collision": [12, 6, 0, -3], "occluder": False},
-        "lantern": {"frames": 1, "fps": 1, "size": [30, 82], "origin": [15, 80],
-                    "collision": [10, 6, 0, -3], "occluder": False, "light": [0.95, 0.6, 0.3, 1.4]},
+        "lantern": {"frames": 3, "fps": 4, "size": [26, 82], "origin": [13, 80],
+                    "collision": [10, 6, 0, -3], "occluder": False,
+                    "light": [1.0, 0.63, 0.3, 1.5]},
+        "bench": {"frames": 1, "fps": 1, "size": [52, 32], "origin": [26, 30],
+                  "collision": [40, 10, 0, -5], "occluder": False},
+        "flowerbox": {"frames": 1, "fps": 1, "size": [44, 26], "origin": [22, 24],
+                      "collision": [0, 0, 0, 0], "occluder": False},
+        "wood_stack": {"frames": 1, "fps": 1, "size": [54, 42], "origin": [27, 40],
+                       "collision": [40, 12, 0, -6], "occluder": False},
+        "gate": {"frames": 1, "fps": 1, "size": [64, 48], "origin": [32, 46],
+                 "collision": [52, 8, 0, -4], "occluder": False},
         "well": {"frames": 1, "fps": 1, "size": [68, 70], "origin": [34, 66],
                  "collision": [46, 16, 0, -8], "occluder": True},
         "totem": {"frames": 1, "fps": 1, "size": [38, 80], "origin": [19, 78],
@@ -845,6 +1219,18 @@ def build_fx():
     d.line([(0, 0), (1, 9)], fill=(172, 208, 220, 140), width=1)
     d.line([(2, 2), (3, 11)], fill=(206, 232, 240, 190), width=1)
     save(img, "fx/rain.png")
+
+    # rain splash: a small crown of droplets
+    img = new(16, 10)
+    d = ImageDraw.Draw(img)
+    for k in range(3):
+        dx = -4 + k * 4
+        d.point((8 + dx, 5), fill=(206, 234, 240, 200))
+        d.point((8 + dx, 6), fill=(160, 200, 214, 160))
+    d.point((3, 6), fill=(196, 226, 234, 170))
+    d.point((12, 6), fill=(196, 226, 234, 170))
+    d.line([(5, 8), (11, 8)], fill=(168, 206, 216, 150))
+    save(img, "fx/splash.png")
 
     # fog puffs
     sheet = new(96 * 3, 48)

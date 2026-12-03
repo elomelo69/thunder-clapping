@@ -329,14 +329,14 @@
     "occluder": false
   },
   "lantern": {
-    "frames": 1,
-    "fps": 1,
+    "frames": 3,
+    "fps": 4,
     "size": [
-      30,
+      26,
       82
     ],
     "origin": [
-      15,
+      13,
       80
     ],
     "collision": [
@@ -347,10 +347,10 @@
     ],
     "occluder": false,
     "light": [
-      0.95,
-      0.6,
+      1.0,
+      0.63,
       0.3,
-      1.4
+      1.5
     ]
   },
   "well": {
@@ -627,6 +627,82 @@
       5,
       0,
       -2
+    ],
+    "occluder": false
+  },
+  "bench": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      52,
+      32
+    ],
+    "origin": [
+      26,
+      30
+    ],
+    "collision": [
+      40,
+      10,
+      0,
+      -5
+    ],
+    "occluder": false
+  },
+  "flowerbox": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      44,
+      26
+    ],
+    "origin": [
+      22,
+      24
+    ],
+    "collision": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "occluder": false
+  },
+  "wood_stack": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      54,
+      42
+    ],
+    "origin": [
+      27,
+      40
+    ],
+    "collision": [
+      40,
+      12,
+      0,
+      -6
+    ],
+    "occluder": false
+  },
+  "gate": {
+    "frames": 1,
+    "fps": 1,
+    "size": [
+      64,
+      48
+    ],
+    "origin": [
+      32,
+      46
+    ],
+    "collision": [
+      52,
+      8,
+      0,
+      -4
     ],
     "occluder": false
   }
