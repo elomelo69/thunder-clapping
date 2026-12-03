@@ -18,10 +18,10 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run (after the final code changes):
+Latest run (after the error-repair pass):
 
 ```
-checks: 106   failures: 0
+checks: 113   failures: 0
 RESULT: PASS
 ```
 
@@ -33,17 +33,17 @@ initialised exactly as in the game.
 
 | Group | Checks | What is asserted |
 | --- | --- | --- |
-| State | 17 | new-run defaults, inventory stacking/removal limits, coin add/spend/overspend, XP and level-ups, skill unlock, midnight rollover, daily contract refresh |
+| State | 21 | autoload registration (Game, Audio, SaveManager, Router), new-run defaults, inventory stacking/removal limits, coin add/spend/overspend, XP and level-ups, skill unlock, midnight rollover, daily contract refresh |
 | Content data | 35 | every crop has a valid seed and yield item, every recipe output and material exists in the item DB, an icon file exists for every item |
 | Assets | 9 | player idle/walk/diagonal-attack animations, walk frame count, eight tile atlases, eight grass variants, attack animation for all four monster kinds |
-| Combat | 11 | sprite frames assigned, spawn health, damage and hurt state, stamina cost, dodge state and i-frames, goblin health, lethal damage, kill registration |
+| Combat | 13 | sprite frames assigned, spawn health, damage and hurt state, stamina cost, dodge state and i-frames, goblin health, lethal damage, kill registration, player death and `Game.deaths` bookkeeping |
 | Farming | 8 | tilling, planting (and seed consumption), watering, harvest yield, plot clearing, harvest counter, persistence into `Game.farm` |
 | Economy | 2 | supply contract delivery consumes the requested item and pays coins |
 | Guild | 6 | three commissions posted, accept, single-active rule, kill tracking, turn-in, guild XP award, active id cleared |
-| Save | 8 | file write, coin/inventory/flag/position restoration, deletion |
+| Save | 9 | file write, coin/inventory/flag/death-count/position restoration, deletion |
 | World | 10 | 14 plots built, player spawn, HUD and dialogue creation, ≥8 monsters, guild and market anchors, camera limits, five-raider raid wave, time scale restored |
 
-Total: 106.
+Total: 113.
 
 ### Notes and warnings observed
 

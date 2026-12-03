@@ -14,7 +14,7 @@ func has_save() -> bool:
 func save_game(player_position: Vector2 = Vector2.INF) -> bool:
 	if not Game.run_active:
 		return false
-	var data := Game.get_save_data()
+	var data: Dictionary = Game.get_save_data()
 	if player_position != Vector2.INF:
 		data["position"] = [player_position.x, player_position.y]
 	else:
@@ -42,7 +42,7 @@ func load_game() -> bool:
 		return false
 	var data: Dictionary = parsed
 	Game.apply_save_data(data)
-	var pos: Array = data.get("position", [])
+	var pos: Array = data.get("position", []) as Array
 	if pos.size() >= 2:
 		loaded_position = Vector2(float(pos[0]), float(pos[1]))
 	else:

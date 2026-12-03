@@ -47,8 +47,8 @@ adventure direction only.
 
 ## Milestone 6 — Verification and documentation (done)
 
-- [x] Headless integration suite (106 checks) covering state, data, assets, combat, farming,
-      economy, guild, saves and world assembly.
+- [x] Headless integration suite (113 checks) covering autoloads, state, data, assets, combat,
+      farming, economy, guild, saves and world assembly.
 - [x] Visual QA of the village and farm via captured frames; fixed depth sorting, plaza layout,
       empty objective panel and missing icon.
 - [x] README, design document, roadmap, asset licences, development report, test report.

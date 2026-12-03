@@ -50,7 +50,7 @@ func _ready() -> void:
 	_new_button.pressed.connect(_start_new)
 	vbox.add_child(_new_button)
 	_continue_button = UITheme.button("Continue", 140)
-	_continue_button.disabled = not Saves.has_save()
+	_continue_button.disabled = not SaveManager.has_save()
 	_continue_button.pressed.connect(_continue_game)
 	vbox.add_child(_continue_button)
 	var settings := UITheme.button("Settings", 140)
@@ -81,7 +81,7 @@ func _start_new() -> void:
 
 func _continue_game() -> void:
 	Audio.play_sfx("ui_confirm", 0.05, 0.8)
-	if Saves.load_game():
+	if SaveManager.load_game():
 		Game.continue_run()
 		Router.change_scene("res://src/world/world.tscn")
 	else:

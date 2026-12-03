@@ -28,6 +28,7 @@ func _ready() -> void:
 		p.name = "Sfx%d" % i
 		add_child(p)
 		_sfx.append(p)
+	Game.settings_changed.connect(apply_volumes)
 	apply_volumes()
 
 
@@ -41,7 +42,7 @@ func apply_volumes() -> void:
 func _stream(path: String, looping: bool) -> AudioStream:
 	var key := path + ("|loop" if looping else "")
 	if _cache.has(key):
-		return _cache[key]
+		return _cache[key] as AudioStream
 	if not ResourceLoader.exists(path):
 		push_warning("Missing audio: " + path)
 		return null

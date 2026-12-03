@@ -90,6 +90,10 @@ The requested priority order was followed end to end.
 | Missing `iron_axe` icon | generator list omitted it | icon generated and imported |
 | Farm plots merged into one slab | soil tiles had no edging | soil now has a dark border and top highlight |
 | `Thunder Fist` skill had no effect | only declared in `Game.SKILLS` | light attacks gain +4 damage when learned |
+| `Game.deaths` undefined | player death incremented a property that was never declared | declared, reset per run, saved and restored, covered by tests |
+| Save autoload name mismatch | registered as `Saves` while tooling/expectations referenced `SaveManager` | renamed to `SaveManager`, all 13 call sites updated, registration asserted by tests |
+| `Game` ↔ `Audio` mutual dependency | `Game._apply_settings()` called `Audio.apply_volumes()` while `Audio` reads `Game` | `Game` emits `settings_changed`; `Audio` connects to it. Dependency is now one-way |
+| Stale editor cache | `.godot` carried import state from earlier asset passes | removed and reimported from scratch; no script errors afterwards |
 
 Earlier fixes carried in the same codebase: duplicate sprite animation names, a `ready` name clash
 on `FarmPlot`, a missing `metal` palette key, tuple literals where `Vector2` was required, and an
@@ -97,13 +101,39 @@ empty `Tween` in `Audio.play_music`.
 
 ## 6. Verification
 
-- Headless integration suite: **106 checks, 0 failures** (see `TEST_REPORT.md` for the breakdown).
+- Headless integration suite: **113 checks, 0 failures** (see `TEST_REPORT.md` for the breakdown).
 - World scene boots headless with no script errors; the title scene boots headless with no errors.
 - Visual QA frames: village (depth sorting, HUD, interaction prompt, NPC placement) and farm
   (plots, path, scarecrow, workbench, fences). Both reviewed during development; the frames live in
   `.tools/` (ignored by git).
 - The test runner leaves 8 `ObjectDB` instances at exit in headless mode, a known Godot shutdown
   artefact from dynamically created nodes; it does not appear in normal scene runs.
+
+## 6b. Error-repair pass (3 December 2026)
+
+The reported twenty editor errors did not reproduce on a clean import with Godot 4.7.2. The
+following was audited and fixed anyway:
+
+- **Autoloads.** `Game`, `Audio`, `Router` and `SaveManager` are registered in that order; the save
+  singleton was previously named `Saves` and has been renamed to `SaveManager` everywhere.
+- **Missing identifier.** `Game.deaths` was read on player death but never declared. It now exists,
+  resets on a new run, persists through save/load and is asserted by the test suite.
+- **Circular dependency.** `Game` called into `Audio` while `Audio` reads `Game`. Volume updates now
+  flow through the `settings_changed` signal, leaving a single direction.
+- **Type inference.** `save_manager.gd` now types the save payload and position array explicitly;
+  `audio.gd` casts cache hits to `AudioStream`.
+- **Godot AI GIFs.** The bundled `addons/godot_ai` contains no `.gif` references and the repository
+  contains no `.gif` files, so there are no missing GIF resources to restore. The addon is not
+  enabled by `project.godot` and does not affect game startup.
+- **Main scene.** `run/main_scene` points at `res://src/main.tscn`, which exists and boots.
+- **Validation.** `--headless --import`, `--headless --editor --quit`, the test runner, the title
+  scene (`--quit-after 180`) and the world scene all complete without script errors, both before
+  and after deleting `.godot`. The title screen was also launched windowed for 300 frames without
+  errors or warnings.
+
+`--check-only --script` still prints "Identifier not found: Game/Audio" for individual scripts. That
+is a known limitation of that mode (autoloads are not registered), not a project defect; scene-based
+execution is the supported check.
 
 ## 7. Known issues and risks
 

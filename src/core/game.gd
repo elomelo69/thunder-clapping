@@ -58,6 +58,7 @@ var objective: String = ""
 var flags: Dictionary = {}
 var farm: Dictionary = {}
 var killed: Dictionary = {}
+var deaths: int = 0
 
 # --- guild
 var guild_xp: int = 0
@@ -143,6 +144,7 @@ func start_new_run() -> void:
 	}
 	farm = {}
 	killed = {}
+	deaths = 0
 	guild_xp = 0
 	active_commission_id = ""
 	commissions = []
@@ -391,15 +393,14 @@ func save_settings() -> void:
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.save(SETTINGS_PATH)
 	_apply_settings()
-	settings_changed.emit()
 
 
 func _apply_settings() -> void:
-	Audio.apply_volumes()
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(
 			DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen
 			else DisplayServer.WINDOW_MODE_WINDOWED)
+	settings_changed.emit()
 
 
 # -------------------------------------------------------------- save data
@@ -423,6 +424,7 @@ func get_save_data() -> Dictionary:
 		"flags": flags.duplicate(true),
 		"farm": farm.duplicate(true),
 		"killed": killed.duplicate(true),
+		"deaths": deaths,
 		"guild_xp": guild_xp,
 		"commissions": commissions.duplicate(true),
 		"active_commission_id": active_commission_id,
@@ -453,6 +455,7 @@ func apply_save_data(d: Dictionary) -> void:
 	flags = d.get("flags", {}).duplicate(true)
 	farm = d.get("farm", {}).duplicate(true)
 	killed = d.get("killed", {}).duplicate(true)
+	deaths = int(d.get("deaths", 0))
 	guild_xp = int(d.get("guild_xp", 0))
 	var cs: Array = d.get("commissions", [])
 	commissions = cs.duplicate(true)

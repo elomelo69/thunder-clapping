@@ -83,9 +83,9 @@ func _ready() -> void:
 func _spawn_player() -> void:
 	player = PLAYER_SCENE.instantiate() as Player
 	var spawn := Game.checkpoint
-	if Saves.loaded_position != Vector2.ZERO:
-		spawn = Saves.loaded_position
-		Saves.loaded_position = Vector2.ZERO
+	if SaveManager.loaded_position != Vector2.ZERO:
+		spawn = SaveManager.loaded_position
+		SaveManager.loaded_position = Vector2.ZERO
 	player.position = spawn
 	entities.add_child(player)
 	player.add_to_group("player")
@@ -572,7 +572,7 @@ func _quit_to_menu() -> void:
 
 
 func _save_game() -> void:
-	if Saves.save_game(player.global_position):
+	if SaveManager.save_game(player.global_position):
 		Game.notify("Game saved.")
 		Audio.play_sfx("ui_confirm", 0.05, 0.8)
 	else:
@@ -596,7 +596,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_save_game()
 		return
 	if event.is_action_pressed("quick_load"):
-		if Saves.load_game():
+		if SaveManager.load_game():
 			Router.change_scene("res://src/world/world.tscn")
 		return
 	if event.is_action_pressed("debug_event"):

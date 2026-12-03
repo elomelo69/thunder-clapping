@@ -113,8 +113,9 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-106 automated checks cover game state, content data, generated assets, combat, farming, economy,
-guild commissions, save/load and full world assembly. The runner exits 0 on success, 1 on failure.
+113 automated checks cover autoload registration, game state, content data, generated assets,
+combat (including player death), farming, economy, guild commissions, save/load and full world
+assembly. The runner exits 0 on success, 1 on failure.
 See `TEST_REPORT.md` for the latest results and what is not covered.
 
 ## Documentation

@@ -53,6 +53,12 @@ func _run() -> void:
 
 
 func _test_game_state() -> void:
+	check(get_node_or_null("/root/Game") != null, "Game autoload is registered")
+	check(get_node_or_null("/root/Audio") != null, "Audio autoload is registered")
+	check(get_node_or_null("/root/SaveManager") != null, "SaveManager autoload is registered")
+	check(get_node_or_null("/root/Router") != null, "Router autoload is registered")
+	if get_node_or_null("/root/SaveManager") == null:
+		return
 	Game.start_new_run()
 	check(Game.coins == 0, "new run starts with 0 coins")
 	check(Game.level == 1, "new run starts at level 1")
@@ -151,6 +157,13 @@ func _test_combat() -> void:
 	check(enemy.dead, "lethal damage kills the goblin")
 	check(int(Game.killed.get("goblin", 0)) == kills_before + 1, "kill is registered")
 
+	var deaths_before := Game.deaths
+	player.health = 5.0
+	player.invulnerable = 0.0
+	player.receive_hit(50.0, Vector2(10, 0), 0.0, false)
+	check(player.state == Player.State.DEAD, "lethal damage kills the player")
+	check(Game.deaths == deaths_before + 1, "player death is recorded in Game.deaths")
+
 	await get_tree().process_frame
 	scene.queue_free()
 	await get_tree().process_frame
@@ -219,24 +232,26 @@ func _test_guild() -> void:
 func _test_save() -> void:
 	Game.add_item("potion", 2)
 	Game.coins = 321
+	Game.deaths = 7
 	Game.flags["test_flag"] = true
-	check(Saves.save_game(Vector2(100, 200)), "save file writes")
+	check(SaveManager.save_game(Vector2(100, 200)), "save file writes")
 	Game.coins = 0
 	Game.inventory.clear()
 	Game.flags.erase("test_flag")
-	check(Saves.load_game(), "save file loads")
+	check(SaveManager.load_game(), "save file loads")
 	check(Game.coins == 321, "coins restored from save")
+	check(Game.deaths == 7, "death count restored from save")
 	check(Game.item_count("potion") == 2, "inventory restored from save")
 	check(bool(Game.flags.get("test_flag", false)), "flags restored from save")
-	check(Saves.loaded_position == Vector2(100, 200), "player position restored")
-	Saves.delete_save()
-	check(not Saves.has_save(), "save can be deleted")
+	check(SaveManager.loaded_position == Vector2(100, 200), "player position restored")
+	SaveManager.delete_save()
+	check(not SaveManager.has_save(), "save can be deleted")
 
 
 func _test_world() -> void:
 	Game.start_new_run()
 	Game.flags["intro_done"] = true
-	Saves.loaded_position = Vector2.ZERO
+	SaveManager.loaded_position = Vector2.ZERO
 	var world: Variant = (load("res://src/world/world.tscn") as PackedScene).instantiate()
 	add_child(world)
 	await get_tree().process_frame
