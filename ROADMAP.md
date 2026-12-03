@@ -181,6 +181,27 @@ adventure direction only.
 - [x] 1,827 automated checks passing (585 Phase 7 checks), nine new gameplay captures, all reports
       updated. Branch `phase-7/world-story`; `main` untouched.
 
+## Phase 8 — audio repair and quality (done)
+
+- [x] Root cause measured, not guessed: every sound played on one unmodified Master bus, so a
+      boss pile-up summed to **+0.72 dBFS** and clipped. A windowed `--audio-probe` now reports the
+      real mixer peak per scenario (`-2.9 dBFS` worst case after the fix).
+- [x] Master / Music / SFX / Ambience / UI buses with static gain trims and a hard limiter at
+      −1 dBFS; music and ambience crossfade on two voices instead of stop/restart, and the old
+      overlapping fade tweens are killed before a new one starts.
+- [x] Effect audio: 10 effect + 4 interface voices, at most 3 copies of one sound, a 35 ms gap per
+      sound, and requests are dropped when the pool is full instead of stealing a voice mid-decay.
+- [x] Assets regenerated at 44.1 kHz and imported as uncompressed PCM (they were silently QOA
+      compressed on import). Loops are seam-crossfaded by `loopify()` instead of fading to silence,
+      which removed the dip at every loop point; the village fire crackle was rebuilt with
+      band-limited, quieter ember ticks and an ember rumble instead of raw noise bursts.
+- [x] Settings: Master, Music, Effects, Ambience and Interface sliders, each with its own mute, and
+      all values persisted; an existing settings file keeps the old music/effects values and gets
+      the new defaults.
+- [x] 2,090 automated checks passing (245 audio checks), plus a new `tools/audio_audit.py` that
+      writes `assets/audio/audio_stats.json` for the suite. Branch `phase-8/audio-quality`;
+      `main` untouched.
+
 ## Next — deepening the life sim
 
 1. **Villager routines.** Relationships and gifts now exist, but only the three guild adventurers

@@ -680,7 +680,86 @@ or gift value for their day.
   motion (still captures only), and whether the storm powers feel balanced against weapons in real
   fights.
 
-## 15. Repository state
+## 15. Phase 8 — audio repair and quality
+
+### The distortion was measurable, not subjective
+
+`Audio` created one `AudioStreamPlayer` per sound and every player used the default bus, so music,
+ambience and every hit were summed on an unmodified Master with no limiter and no per-bus trim. A
+windowed probe (`-- --audio-probe`) sampled `AudioServer.get_bus_peak_volume_left_db()` during
+staged scenarios and proved it: a boss pile-up (music + rain + thunder + boss roar + eight hits in
+one frame) peaked at **+0.72 dBFS**, i.e. hard clipping. Combat bursts reached −2.26 dBFS and a
+farming + UI burst −5.78 dBFS, with only one bus in the project.
+
+The WAVs themselves were clean: `tools/audio_audit.py` found zero clipped samples and no DC offset
+across all 45 files. Two source-level problems contributed as well. Imported WAVs were silently
+compressed to QOA (`compress/mode=2`) on import, which adds coding noise to exactly the noisy beds
+that sound like hiss, and every music/ambience loop was generated with a fade-in/fade-out, so the
+loop point dropped to silence and back once per cycle. The village bed was raw full-band noise
+bursts at up to 0.2 amplitude with a 150-burst density: broadband ticks read as crackle/static.
+
+### What changed
+
+- `audio.gd` now builds Music, SFX, Ambience and UI buses that send to Master, applies a static
+  trim per bus (−4 / −3 / −9 / −6 dB) under the player's own volume, and installs an
+  `AudioEffectHardLimiter` with a −1 dBFS ceiling on Master. (The legacy `AudioEffectLimiter` was
+  tried first; it reports its own ceiling back through the bus peak meter and made the probe
+  meaningless, so the modern hard limiter is used.)
+- Music and ambience each own two players and crossfade: the outgoing voice fades to −80 dB and is
+  stopped only after the fade completes, and the previous `Tween` is killed before a new one starts.
+  The stop/restart path is gone, so changing region or weather no longer cuts a stream.
+- Effect playback: 10 effect voices, 4 interface voices, at most 3 concurrent copies of one sound,
+  a 35 ms minimum gap per sound, and a new request is dropped when the pool is full rather than
+  stealing a voice mid-decay. Interface sounds (`ui_*`) route to the UI bus, everything else to SFX.
+- Loop points are computed from the PCM frame count (`data.size() / 2` for mono 16-bit) instead of
+  `get_length() * mix_rate`, so the seam lands on the exact last frame.
+- The generators run at 44.1 kHz and use a new `loopify()` helper: the tail is crossfaded into the
+  head and dropped, so the first and last sample continue the same waveform. All baked fades at
+  music and ambience loop ends were replaced with it. The village fire bed was rebuilt with 90
+  band-limited (≈300–2500 Hz) ticks at 0.03–0.10 amplitude over a low ember rumble, instead of 150
+  full-band bursts up to 0.2.
+- All 45 WAV imports were switched from QOA to uncompressed PCM, so what the tests audit is what
+  the mixer plays.
+- Settings gained Master, Ambience and Interface volumes plus five independent mute flags. `Game`
+  keeps the old defaults (music 35%, effects 50%) and the old `audio/music` and `audio/sfx` keys,
+  so existing `settings.cfg` files load unchanged and only the new keys fall back to their defaults.
+  The panel is one row per bus: percentage label, slider and mute checkbox.
+
+### Measurements after the fix
+
+Windowed probe at the shipped defaults (48 kHz mixer, five buses):
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| Village bed | −39.44 | −21.93 |
+| Storm + rain + thunder | −20.70 | −9.92 |
+| Combat burst | −2.26 | −4.03 |
+| Boss pile-up | **+0.72** | −4.81 |
+| Farming + UI | −5.78 | −2.71 |
+| Sustained stress (40 hits + thunder + rain + boss music) | n/a | −4.06 |
+| Same pile-up with the limiter bypassed | n/a | −2.90 |
+
+Peaks are bus peaks in dBFS; nothing reaches the limiter ceiling in normal play. Effect voices stay
+between 1 and 7 during the stress run instead of stacking without bound. Asset audit after
+regeneration: 45/45 files at 44.1 kHz 16-bit mono, zero clipped samples, loudest peak −0.92 dBFS,
+worst loop seam 0.030 (a 3 % step, below the bed's RMS), largest ambience level dip 13.6 dB (wind
+gusts, not a fade).
+
+### Verification
+
+- **2,090 checks, 0 failures** (was 1,833): 245 audio checks covering the bus graph and sends, the
+  limiter and its ceiling, the four bus assignments, two crossfade voices, routing, voice caps,
+  per-bus trims, mute isolation, loop mode/end and PCM format, the settings panel contents, new
+  settings defaults/round-trips/legacy-file preservation, and the asset manifest.
+- Clean `--import`, headless boot, windowed boot, and the windowed `--audio-probe` run all exit 0
+  with no script errors. The forced `--quit-after` boot prints the known two-object audio teardown
+  warning because it bypasses the graceful quit path; the normal quit path and the probe (which
+  call `Audio.shutdown()` and wait a frame) do not leak.
+- Not verified: nobody listened to the game. The repair is measured (peaks, clipping, seams, dips,
+  QOA removal) but the final judgement of how the new crackle and the limiter sound needs a human
+  listening pass.
+
+## 16. Repository state
 
 - Generated assets are committed (they are small and required to run).
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.

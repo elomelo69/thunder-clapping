@@ -133,10 +133,21 @@ the top panel.
   and drifting ash weather with ambience, particles, drifting leaves, night fireflies and an
   animated pond.
 - NPC dialogue with relationship-flavoured lines and gift/quest hooks.
-- Save/load (single slot, plus quick save), pause menu, settings (volumes, fullscreen),
-  game-over and respawn at the last checkpoint.
+- Save/load (single slot, plus quick save), pause menu, settings (Master/Music/Effects/
+  Ambience/Interface volume with an independent mute per bus, plus fullscreen), game-over and
+  respawn at the last checkpoint.
 - All art, music and sound effects generated procedurally by the scripts in `tools/`, including
   dedicated hoe, chop and interaction animations for Ashraful.
+
+## Audio
+
+Everything is synthesized at 44.1 kHz by `tools/gen_audio.py` and `tools/gen_phase7_audio.py` and
+imported as uncompressed PCM. Playback runs through four buses (Music, SFX, Ambience, UI) into a
+Master bus with a hard limiter at −1 dBFS, each bus carrying its own gain trim so stacked effects
+cannot clip the sum. Music and ambience crossfade between two voices, effect playback is capped per
+sound and rate-limited, and the player can set and mute every bus independently.
+`tools/audio_audit.py` reports rate, peak, RMS, clipped samples, DC offset, loop-seam step and
+loop dip for every WAV and refreshes `assets/audio/audio_stats.json`, which the test suite reads.
 
 ## Project layout
 
@@ -183,7 +194,7 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-1,833 automated checks cover autoload registration, game state, content data, generated assets and
+2,090 automated checks cover autoload registration, game state, content data, generated assets and
 per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
 stamina costs, arrow projectiles and input-driven combo/parry/bow/boss-transition paths), attributes
 and skill points, monster alert/retreat states and boss phase escalation, the nine crops and their
@@ -202,7 +213,11 @@ schedules. Phase 7 adds the full campaign catalogue (seven chapters, beats, thre
 regions, gates, lore/inscriptions, festivals and six relationship profiles), chapter advancement and
 one-time rewards, power unlocking/cooldowns/stamina gating, region discovery, waystones and fast
 travel gating, lore discovery, greeting/gift/level/discount/mentor behaviour, festival dates, a save
-round-trip plus a corrupted Phase 7 payload, and cutscene finish/skip control restoration. The
+round-trip plus a corrupted Phase 7 payload, and cutscene finish/skip control restoration. Phase 8
+adds the mixer graph (five buses, sends, trim, master limiter), per-bus mute behaviour, effect voice
+limits, crossfade players, sample-accurate loop points, the five-bus settings panel, settings
+round-trips for the new keys, and a manifest check that all 45 assets are 44.1 kHz 16-bit with no
+clipped samples, no fade dip and no loop step. The
 runner exits 0 on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not
 covered.
 
@@ -236,6 +251,11 @@ Phase 7 captures (also in `docs/screenshots/`):
 - `phase7_stormhold.png` — Stormhold's banner-lined gate street.
 - `phase7_map.png` — the world map with charted regions, gates and fast-travel buttons.
 - `phase7_journal.png` — the story journal: chapters, powers and collected lore.
+
+Phase 8 capture (also in `docs/screenshots/`):
+
+- `phase8_settings.png` — the settings panel with Master 100%, Music 5%, Effects 10%, Ambience 70%
+  and Interface 80%, one mute toggle per bus, fullscreen and Back.
 
 Phase 6 captures (also in `docs/screenshots/`):
 
@@ -280,5 +300,8 @@ Phase 6 captures (also in `docs/screenshots/`):
 - Enemy navigation is direct steering, not navmesh pathfinding, so dense tree clusters can snag them.
 - One save slot; no cloud or per-character saves.
 - Keyboard + mouse only; no gamepad mapping yet.
+- Audio quality was verified by measurement, not by ear: the mix was probed in a real windowed run
+  (bus peaks and limiter output) and every asset was analysed for clipping, DC, loop seams and fade
+  dips, but nobody has listened to a full session on speakers or headphones.
 - The title screen and story event chain have not been exercised end-to-end by automated input tests
   (see `TEST_REPORT.md`).

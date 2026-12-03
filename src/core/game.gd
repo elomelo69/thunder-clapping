@@ -25,8 +25,11 @@ signal relationship_changed(npc_id: String, level: int)
 signal festival_started(festival_id: String)
 
 const SETTINGS_PATH := "user://settings.cfg"
+const DEFAULT_MASTER_VOLUME := 1.0
 const DEFAULT_MUSIC_VOLUME := 0.35
 const DEFAULT_SFX_VOLUME := 0.5
+const DEFAULT_AMBIENCE_VOLUME := 0.7
+const DEFAULT_UI_VOLUME := 0.8
 const XP_STEP := 45
 
 ## Five attributes, one skill point per level. They are deliberately modest
@@ -84,8 +87,16 @@ const TOOL_TIERS := {
 	"can": ["water", "iron_can"],
 }
 
+var master_volume: float = DEFAULT_MASTER_VOLUME
 var music_volume: float = DEFAULT_MUSIC_VOLUME
 var sfx_volume: float = DEFAULT_SFX_VOLUME
+var ambience_volume: float = DEFAULT_AMBIENCE_VOLUME
+var ui_volume: float = DEFAULT_UI_VOLUME
+var master_muted: bool = false
+var music_muted: bool = false
+var sfx_muted: bool = false
+var ambience_muted: bool = false
+var ui_muted: bool = false
 var fullscreen: bool = false
 
 var run_active: bool = false
@@ -2289,15 +2300,32 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		return
 	# Missing keys keep the current (default) value, so older config files and
 	# fresh installs both behave predictably.
+	master_volume = clampf(float(cfg.get_value("audio", "master", master_volume)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("audio", "music", music_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", sfx_volume)), 0.0, 1.0)
+	ambience_volume = clampf(float(cfg.get_value("audio", "ambience", ambience_volume)),
+		0.0, 1.0)
+	ui_volume = clampf(float(cfg.get_value("audio", "ui", ui_volume)), 0.0, 1.0)
+	master_muted = bool(cfg.get_value("audio", "master_muted", master_muted))
+	music_muted = bool(cfg.get_value("audio", "music_muted", music_muted))
+	sfx_muted = bool(cfg.get_value("audio", "sfx_muted", sfx_muted))
+	ambience_muted = bool(cfg.get_value("audio", "ambience_muted", ambience_muted))
+	ui_muted = bool(cfg.get_value("audio", "ui_muted", ui_muted))
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:
 	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
+	cfg.set_value("audio", "ambience", ambience_volume)
+	cfg.set_value("audio", "ui", ui_volume)
+	cfg.set_value("audio", "master_muted", master_muted)
+	cfg.set_value("audio", "music_muted", music_muted)
+	cfg.set_value("audio", "sfx_muted", sfx_muted)
+	cfg.set_value("audio", "ambience_muted", ambience_muted)
+	cfg.set_value("audio", "ui_muted", ui_muted)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.save(path)
 	_apply_settings()

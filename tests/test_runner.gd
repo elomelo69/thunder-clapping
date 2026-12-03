@@ -68,6 +68,8 @@ func _run() -> void:
 	await _test_phase5()
 	_stage = "phase6"
 	await _test_phase6()
+	_stage = "audio"
+	_test_audio()
 	_stage = "phase7"
 	await _test_phase7()
 	_stage = "world"
@@ -260,6 +262,12 @@ func _test_patch() -> void:
 	var fresh: Node = fresh_script.new()
 	check(is_equal_approx(fresh.music_volume, 0.35), "new installs default music to 35%")
 	check(is_equal_approx(fresh.sfx_volume, 0.5), "new installs default effects to 50%")
+	check(is_equal_approx(fresh.master_volume, 1.0), "new installs default master to full")
+	check(is_equal_approx(fresh.ambience_volume, 0.7), "new installs default ambience to 70%")
+	check(is_equal_approx(fresh.ui_volume, 0.8), "new installs default interface to 80%")
+	check(not fresh.master_muted and not fresh.music_muted and not fresh.sfx_muted \
+			and not fresh.ambience_muted and not fresh.ui_muted,
+		"new installs start unmuted")
 	fresh.free()
 
 	var cfg_path := "user://test_settings_patch.cfg"
@@ -283,12 +291,43 @@ func _test_patch() -> void:
 	Game.load_settings(cfg_path)
 	check(is_equal_approx(Game.music_volume, 0.4), "music setting round-trips")
 	check(is_equal_approx(Game.sfx_volume, 0.6), "effects setting round-trips")
+	# A legacy config that only knows music/sfx must keep those values and let
+	# the new buses fall back to their defaults.
+	check(is_equal_approx(Game.master_volume, 1.0),
+		"a legacy config keeps the default master level")
+	check(is_equal_approx(Game.ambience_volume, 0.7),
+		"a legacy config keeps the default ambience level")
+
+	# Phase 8: every bus volume and mute flag round-trips.
+	Game.master_volume = 0.8
+	Game.ambience_volume = 0.55
+	Game.ui_volume = 0.65
+	Game.ui_muted = true
+	Game.save_settings(cfg_path)
+	Game.master_volume = 1.0
+	Game.ambience_volume = 0.7
+	Game.ui_volume = 0.8
+	Game.ui_muted = false
+	Game.load_settings(cfg_path)
+	check(is_equal_approx(Game.master_volume, 0.8), "master volume round-trips")
+	check(is_equal_approx(Game.ambience_volume, 0.55), "ambience volume round-trips")
+	check(is_equal_approx(Game.ui_volume, 0.65), "interface volume round-trips")
+	check(Game.ui_muted, "interface mute round-trips")
+	Game.master_volume = 1.0
+	Game.ambience_volume = 0.7
+	Game.ui_volume = 0.8
+	Game.ui_muted = false
 	Game.music_volume = 0.35
 	Game.sfx_volume = 0.5
 	Audio.apply_volumes()
-	var music_player := Audio.get_node("Music") as AudioStreamPlayer
-	check(is_equal_approx(music_player.volume_db, linear_to_db(0.35)),
-		"music volume is applied to the player")
+	var music_bus := AudioServer.get_bus_index("Music")
+	check(music_bus >= 0, "music bus is registered")
+	check(absf(AudioServer.get_bus_volume_db(music_bus) -
+		(linear_to_db(0.35) + float(Audio.TRIM_DB["Music"]))) < 0.05,
+		"music volume and gain staging land on the music bus")
+	var music_player := Audio.get_node("MusicA") as AudioStreamPlayer
+	check(music_player != null and music_player.bus == "Music",
+		"music players run on the music bus")
 	Game.music_volume = saved_music
 	Game.sfx_volume = saved_sfx
 	Audio.apply_volumes()
@@ -1628,6 +1667,121 @@ func _write_text(path: String, text: String) -> void:
 	if f != null:
 		f.store_string(text)
 		f.close()
+
+
+func _test_audio() -> void:
+	# ------------------------------------------------------------ mixer graph
+	for bus_name: String in ["Master", "Music", "SFX", "Ambience", "UI"]:
+		check(AudioServer.get_bus_index(bus_name) >= 0, "%s bus exists" % bus_name)
+	for bus_name: String in ["Music", "SFX", "Ambience", "UI"]:
+		var idx := AudioServer.get_bus_index(bus_name)
+		check(AudioServer.get_bus_send(idx) == "Master",
+			"%s bus feeds the master bus" % bus_name)
+	var master := AudioServer.get_bus_index("Master")
+	var limiter: AudioEffectHardLimiter = null
+	for i in AudioServer.get_bus_effect_count(master):
+		var effect := AudioServer.get_bus_effect(master, i)
+		if effect is AudioEffectHardLimiter:
+			limiter = effect as AudioEffectHardLimiter
+	check(limiter != null, "the master bus carries a hard limiter")
+	if limiter != null:
+		check(limiter.ceiling_db <= 0.0, "the limiter ceiling stays below full scale")
+		check(limiter.pre_gain_db <= 0.0, "the limiter never adds make-up gain")
+
+	var music_a := Audio.get_node("MusicA") as AudioStreamPlayer
+	var amb_a := Audio.get_node("AmbienceA") as AudioStreamPlayer
+	var sfx_0 := Audio.get_node("Sfx0") as AudioStreamPlayer
+	var ui_0 := Audio.get_node("Ui0") as AudioStreamPlayer
+	check(music_a != null and music_a.bus == "Music", "music voices use the music bus")
+	check(amb_a != null and amb_a.bus == "Ambience", "ambience voices use their own bus")
+	check(sfx_0 != null and sfx_0.bus == "SFX", "effect voices use the SFX bus")
+	check(ui_0 != null and ui_0.bus == "UI", "interface voices use the UI bus")
+	var music_count := 0
+	for child: Node in Audio.get_children():
+		if child is AudioStreamPlayer and (child as AudioStreamPlayer).bus == "Music":
+			music_count += 1
+	check(music_count == 2, "two music voices exist for crossfading")
+
+	# ------------------------------------------------------------- voice rules
+	check(Audio.bus_for_sound("ui_move") == "UI", "interface sounds route to the UI bus")
+	check(Audio.bus_for_sound("hit_flesh") == "SFX", "combat sounds route to the SFX bus")
+	check(Audio.SFX_MIN_GAP_MS >= 20, "effect spam is rate limited per sound")
+	check(Audio.SFX_VOICE_LIMIT >= 2 and Audio.SFX_VOICE_LIMIT <= 4,
+		"a single effect may not stack without limit")
+	check(Audio.SFX_VOICES >= 8 and Audio.SFX_VOICES <= 12, "the effect pool is bounded")
+	check(Audio.UI_VOICES >= 2 and Audio.UI_VOICES <= 6, "the interface pool is bounded")
+	for key: String in ["Music", "SFX", "Ambience", "UI"]:
+		check(float(Audio.TRIM_DB[key]) < 0.0, "%s has headroom trim" % key)
+
+	# --------------------------------------------------------------- mutes
+	var saved_master := Game.master_muted
+	var saved_music := Game.music_muted
+	Game.master_muted = true
+	Audio.apply_volumes()
+	check(AudioServer.is_bus_mute(master), "master mute silences the master bus")
+	Game.master_muted = saved_master
+	Game.music_muted = true
+	Audio.apply_volumes()
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Music")),
+		"music mute silences only the music bus")
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")),
+		"music mute leaves the effect bus alone")
+	Game.music_muted = saved_music
+	Audio.apply_volumes()
+
+	# ------------------------------------------------------------- loop setup
+	var loop := Audio._stream("res://assets/audio/amb/village.wav", true) as AudioStreamWAV
+	check(loop != null, "the village ambience loads")
+	if loop != null:
+		check(loop.loop_mode == AudioStreamWAV.LOOP_FORWARD, "ambience loops forward")
+		check(loop.format == AudioStreamWAV.FORMAT_16_BITS,
+			"looped audio imports as uncompressed PCM")
+		check(absi(loop.loop_end - int(loop.data.size() / 2)) <= 1,
+			"the loop end is the exact frame count")
+		check(loop.loop_end > 44100, "the ambience loop is longer than a second")
+	var one_shot := Audio._stream("res://assets/audio/sfx/hit_flesh.wav", false) as AudioStreamWAV
+	check(one_shot != null and one_shot.loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"effect streams never loop")
+
+	# --------------------------------------------------------- settings panel
+	var menu_script := load("res://src/ui/settings_menu.gd") as GDScript
+	check(menu_script != null, "the settings menu script loads")
+	if menu_script != null:
+		var menu := menu_script.new() as CanvasLayer
+		check(menu != null, "the settings menu instantiates")
+		if menu != null:
+			add_child(menu)
+			var sliders := menu.find_children("*", "HSlider", true, false)
+			var mutes := menu.find_children("*", "CheckButton", true, false)
+			check(sliders.size() >= 5, "the settings menu exposes every bus volume")
+			check(mutes.size() >= 6, "the settings menu exposes every bus mute")
+			menu.open()
+			check(menu.visible, "the settings menu opens")
+			menu.visible = false
+			menu.queue_free()
+
+	# ---------------------------------------------------------- asset quality
+	var file := FileAccess.open("res://assets/audio/audio_stats.json", FileAccess.READ)
+	check(file != null, "the audio audit manifest is committed")
+	if file != null:
+		var manifest: Dictionary = JSON.parse_string(file.get_as_text())
+		var files: Dictionary = manifest.get("files", {})
+		check(int(manifest.get("rate", 0)) == 44100,
+			"the soundtrack was regenerated at 44.1 kHz")
+		check(files.size() == 45, "all 45 audio files are covered by the audit")
+		for key: String in files:
+			var entry: Dictionary = files[key]
+			check(int(entry.get("rate", 0)) == 44100, "%s is 44.1 kHz" % key)
+			check(int(entry.get("bits", 0)) == 16, "%s is 16-bit" % key)
+			check(int(entry.get("clipped", 1)) == 0, "%s has no clipped samples" % key)
+			check(float(entry.get("peak_db", 99.0)) <= -0.5,
+				"%s stays below full scale" % key)
+			if key.begins_with("amb/") or key.begins_with("music/"):
+				check(float(entry.get("seam", 1.0)) < 0.05,
+					"%s loops without a step" % key)
+			if key.begins_with("amb/"):
+				check(float(entry.get("dip_db", 99.0)) < 16.0,
+					"%s has no fade-to-silence dip" % key)
 
 
 func _test_phase7() -> void:

@@ -249,7 +249,9 @@ goods at turn-in; hunts track kills automatically.
   particles in the forest, fireflies at night, rotating rain/fog/lightning, lantern and campfire
   point lights, soft character shadows, smoothed camera with trauma shake.
 - Audio: two exploration themes, a village theme and a boss theme; forest/village/rain ambience;
-  over 20 SFX for hits, tools, planting, crafting, fishing, coins, animals, UI and level-ups.
+  over 20 SFX for hits, tools, planting, crafting, fishing, coins, animals, UI and level-ups. All
+  assets are 44.1 kHz, routed through Music/SFX/Ambience/UI buses into a limited master, and
+  crossfaded between two voices; effects are throttled per sound so repeated hits cannot stack.
 
 ## 8. UX rules
 
@@ -259,6 +261,8 @@ goods at turn-in; hunts track kills automatically.
 - `E` always means "do the obvious thing here": talk, shop, craft, read the board, till, plant,
   water, harvest, chop, mine, gather.
 - Panels pause the world; `Esc` backs out one level at a time.
+- Settings offers Master, Music, Effects, Ambience and Interface volume, each with its own mute;
+  muting keeps the stored level so unmuting restores the player's choice.
 - Failure is soft: the player respawns at the last checkpoint with health restored, keeps coins and
   inventory, and loses nothing except time.
 

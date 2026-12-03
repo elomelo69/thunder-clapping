@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_audio import (  # noqa: E402
-    SR, bandpass_noise, echo, env, lowpass, noise, note_freq, pad_chord,
+    SR, bandpass_noise, echo, env, lowpass, loopify, noise, note_freq, pad_chord,
     place, pluck, norm, write_wav,
 )
 
@@ -74,10 +74,7 @@ def _track(chords, bpm, bars, *, pad_amp=0.05, bass=True, bells=False,
                                                           0.06, 0, 0.01, 0.1)
                 place(buf, sh, b * 4 * beat + k * beat / 2, 0.35)
     x = echo(buf, beat / 2, 0.34, 3)
-    fade = int(1.1 * SR * tail)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.62)
+    return norm(loopify(x, 1.1 * tail), 0.62)
 
 
 def music_swamp():
@@ -130,10 +127,7 @@ def music_storm():
             pl = pluck(note_freq(-5 + int(rng.integers(0, 12))), 1.4, 0.05)
             place(buf, pl, b * 4 * beat + (k + 0.5) * beat, 0.5)
     x = echo(buf, beat, 0.4, 3)
-    fade = int(1.4 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.6)
+    return norm(loopify(x, 1.4), 0.6)
 
 
 def amb_swamp(dur=22.0):
@@ -150,7 +144,7 @@ def amb_swamp(dur=22.0):
         chirp = bandpass_noise(0.6, 0.7, 0.05)
         place(buf, chirp, at, 0.5)
     x = lowpass(buf, 0.08)
-    return norm(x, 0.5)
+    return norm(loopify(x, 0.8), 0.5)
 
 
 def amb_wind(dur=24.0):
@@ -165,7 +159,7 @@ def amb_wind(dur=24.0):
         at = rng.random() * (dur - 1.0)
         whistle = bandpass_noise(0.9, 0.3, 0.06)
         place(buf, whistle, at, 0.5)
-    return norm(lowpass(buf, 0.12), 0.5)
+    return norm(loopify(lowpass(buf, 0.12), 0.8), 0.5)
 
 
 def amb_city(dur=22.0):
@@ -178,7 +172,7 @@ def amb_city(dur=22.0):
     for i in range(4):
         f = note_freq([0, 7, 12, 5][i])
         place(buf, _bell(f, 2.4, 0.08), i * dur / 4.0 + 1.0, 0.8)
-    return norm(lowpass(buf, 0.2), 0.5)
+    return norm(loopify(lowpass(buf, 0.2), 0.8), 0.5)
 
 
 def sfx_heartbeat():

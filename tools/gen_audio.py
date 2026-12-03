@@ -1,6 +1,9 @@
 """Thunder Clapping - original audio generator (pure synthesis, no samples).
 
-Writes mono 22.05kHz 16-bit WAVs into assets/audio/{music,sfx,amb}.
+Writes mono 44.1kHz 16-bit WAVs into assets/audio/{music,sfx,amb}. The higher
+rate keeps hi-hats, crackle and consonants from aliasing at 22.05kHz. Looping
+beds are seam-crossfaded by ``loopify`` instead of faded to silence, so the
+first and last sample join without a dip or a click.
 Everything is generated here, so the soundtrack and SFX are original works.
 """
 from __future__ import annotations
@@ -13,7 +16,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AUD = os.path.join(ROOT, "assets", "audio")
-SR = 22050
+SR = 44100
 RNG = np.random.default_rng(7)
 
 
@@ -91,6 +94,25 @@ def place(buf, sound, start, gain=1.0):
         return
     n = min(len(sound), len(buf) - i)
     buf[i:i + n] += sound[:n] * gain
+
+
+def loopify(x, fade=0.6):
+    """Make a buffer loop seamlessly.
+
+    The tail is crossfaded into the head and then dropped, so the loop point
+    continues the same waveform instead of jumping to silence. This replaces
+    the old fade-in/fade-out pairs, which produced an audible dip every loop.
+    """
+    x = np.asarray(x, dtype=np.float64).copy()
+    f = int(fade * SR)
+    if f < 8 or f * 2 >= len(x):
+        return x
+    head = x[:f].copy()
+    tail = x[-f:].copy()
+    w = np.linspace(0.0, 1.0, f)
+    x = x[:-f]
+    x[:f] = head * w + tail * (1.0 - w)
+    return x
 
 
 def norm(x, peak=0.85):
@@ -209,11 +231,7 @@ def sfx_rain_loop(dur=24.0):
     # slow amplitude swells
     t = t_arr(dur)
     x *= 0.75 + 0.15 * np.sin(2 * np.pi * 0.09 * t) + 0.08 * np.sin(2 * np.pi * 0.23 * t + 1.1)
-    # crossfade loop ends
-    fade = int(0.6 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.34)
+    return norm(loopify(x, 0.6), 0.34)
 
 
 def sfx_amb_forest(dur=28.0):
@@ -232,29 +250,29 @@ def sfx_amb_forest(dur=28.0):
     # insect bed
     ins = np.sin(2 * np.pi * 5200 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 7.3 * t)) * 0.008
     x += ins
-    fade = int(0.8 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.5)
+    return norm(loopify(x, 0.8), 0.5)
 
 
 def sfx_amb_village(dur=24.0):
     t = t_arr(dur)
     bed = fast_lowpass(noise(dur, 0.5), 0.05) * 0.3
-    x = bed
-    # fire crackle
-    for _ in range(150):
+    # A soft ember rumble under the fire keeps the bed warm without hiss.
+    rumble = lowpass(noise(dur, 0.2), 0.002) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.12 * t))
+    x = bed + rumble * 0.4
+    # Fire crackle: fewer ticks, band-limited to the 300-2500 Hz body of a
+    # real ember and 3-6 dB quieter than the first pass, which was read as
+    # static. Raw full-band noise bursts were the harsh part.
+    for _ in range(90):
         st = RNG.uniform(0, dur - 0.2)
-        n = int(RNG.uniform(0.01, 0.045) * SR)
-        c = RNG.uniform(-1, 1, n) * env(n, 0.001, 0.02, 0, 0.01, 0.2)
-        place(x, c, st, RNG.uniform(0.05, 0.2))
+        n = int(RNG.uniform(0.012, 0.04) * SR)
+        c = RNG.uniform(-1, 1, n)
+        c = fast_lowpass(c, 0.35) - fast_lowpass(c, 0.12)
+        c *= env(n, 0.002, 0.02, 0, 0.012, 0.2)
+        place(x, c, st, RNG.uniform(0.03, 0.10))
     # distant night insects
     for f in (2600, 3400):
-        x += np.sin(2 * np.pi * f * t) * 0.006 * (0.5 + 0.5 * np.sin(2 * np.pi * 3.1 * t))
-    fade = int(0.7 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.45)
+        x += np.sin(2 * np.pi * f * t) * 0.004 * (0.5 + 0.5 * np.sin(2 * np.pi * 3.1 * t))
+    return norm(loopify(x, 0.7), 0.42)
 
 
 def sfx_ui_move():
@@ -472,10 +490,7 @@ def music_explore():
             sh = bandpass_noise(0.04, 0.6, 0.2) * env(int(0.04 * SR), 0.001, 0.02, 0, 0.01, 0.1)
             place(buf, sh, b * 4 * beat + k * beat / 2 + beat / 4, 0.5)
     x = echo(buf, beat / 2, 0.3, 2)
-    fade = int(1.2 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.62)
+    return norm(loopify(x, 1.2), 0.62)
 
 
 def music_boss():
@@ -520,10 +535,7 @@ def music_boss():
                 place(stab, saw(f * 2, 0.5, 0.1) * env(int(0.5 * SR), 0.01, 0.15, 0, 0.3, 0.25), 0, 0.6)
             place(buf, stab, b * 4 * beat + 3.5 * beat, 0.8)
     x = echo(buf, beat / 3, 0.2, 1)
-    fade = int(0.8 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.72)
+    return norm(loopify(x, 0.8), 0.72)
 
 
 def music_village():
@@ -550,10 +562,7 @@ def music_village():
                 f = note_freq(mel[(b * 4 + k) % len(mel)])
                 place(buf, pluck(f, 1.4, 0.1), b * 4 * beat + k * beat + 0.1, 0.8)
     x = echo(buf, beat * 0.75, 0.28, 2)
-    fade = int(1.0 * SR)
-    x[:fade] *= np.linspace(0, 1, fade)
-    x[-fade:] *= np.linspace(1, 0, fade)
-    return norm(x, 0.55)
+    return norm(loopify(x, 1.0), 0.55)
 
 
 def main():

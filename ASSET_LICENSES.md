@@ -66,6 +66,11 @@ any modifications in this file before committing.
 - Phase 7 audio is synthesized by `tools/gen_phase7_audio.py`: six music loops (swamp, frost, ember,
   ruins, city, storm) and three ambience beds (swamp, wind, city), plus heartbeat, spark and lore
   stingers. No samples or AI services were used.
+- Phase 8 regenerated all 45 WAVs at 44.1 kHz (they were 22.05 kHz) with the same synthesizers and
+  replaced every fade-out loop end with a `loopify()` tail-into-head crossfade; the village fire bed
+  was rebuilt from band-limited ember ticks. The files are imported as uncompressed PCM rather than
+  QOA. `tools/audio_audit.py` measures rate, peak, RMS, clipping, DC offset, loop seam and loop dip
+  and writes `assets/audio/audio_stats.json`. No samples, packs or AI services were used.
 
 ## Redistribution
 

@@ -1276,6 +1276,10 @@ func _take_screenshot(farm_view: bool = false) -> void:
 	elif "--journal" in args:
 		journal.open()
 		settle = 0.6
+	elif "--settings" in args:
+		pause_menu.open()
+		pause_menu.show_settings()
+		settle = 0.6
 	elif "--combat" in args:
 		settle = 0.22
 		player.global_position = builder.tile_pos(31.0, 29.5)
@@ -1376,6 +1380,8 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		file = "shot_map.png"
 	elif "--journal" in args:
 		file = "shot_journal.png"
+	elif "--settings" in args:
+		file = "shot_settings.png"
 	elif "--campaign" in args:
 		file = "shot_campaign.png"
 	elif "--combat" in args:

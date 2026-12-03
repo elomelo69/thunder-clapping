@@ -18,30 +18,32 @@ Command:
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-Latest run after the Phase 7 world, storyline and immersion pass:
+Latest run after the Phase 8 audio repair:
 
 ```
-checks: 1833   failures: 0
+checks: 2090   failures: 0
   state        21
-  content     245
+  content     260
   assets        9
   combat       13
   farming       8
   economy       2
   guild         6
   save         11
-  patch        32
+  patch        44
   expansion    38
   phase4       67
   combat_input 14
   phase5      171
   phase6      552
+  audio       245
   phase7      591
   world        38
 RESULT: PASS
 ```
 
 No `SCRIPT ERROR`, `ObjectDB instances were leaked` or RID-leak lines are printed at exit.
+Running the suite also re-imports the 45 regenerated WAVs first; `--import` is clean.
 
 The runner prints `RESULT: PASS` and quits with status 0 on success, or lists each failed check and
 quits with status 1. It runs as a normal scene, so autoloads, physics and rendering servers are
@@ -60,16 +62,57 @@ quitting so stopped playbacks are released deterministically.
 | Economy | 2 | supply contract delivery consumes goods and pays coins |
 | Guild | 6 | five commissions posted, accept, single-active rule, kill tracking, turn-in, guild XP, active id cleared |
 | Save | 11 | write, coin/inventory/flag/death/equipment/position restoration, attribute and skill-point round-trip, deletion |
-| Patch | 32 | fresh-install volume defaults (35% music, 50% effects), preservation of existing audio preferences, settings round-trip, applied music dB, save round-trip on a temporary path, backup rotation, corrupt-main fallback, corrupt-without-backup rejection, incomplete payload rejection, newer-schema rejection, cleanup of main and backup |
+| Patch | 44 | fresh-install volume defaults (35% music, 50% effects, full master, 70% ambience, 80% interface, unmuted), preservation of existing audio preferences, all five volumes and mute flags round-tripping, gain staging on the music bus, save round-trip on a temporary path, backup rotation, corrupt-main fallback, corrupt-without-backup rejection, incomplete payload rejection, newer-schema rejection, cleanup of main and backup |
 | Expansion | 37 | rank F start and E at 150 XP, equipment bonuses, irrigation purchase and no double-buy, gathering commission flow, tool animations, receptionist sprite, prologue scene, goblin loot, fantasy prop metadata |
 | Phase 4 | 67 | five attributes start at 3 and reject unearned points, levelling grants points, spending raises attack/stamina/health, crit chance bounds, all six weapon styles complete and distinct (combo, reach, ranged), weapon/armour overlay and arrow art on disk, block animation and shoot animation, block damage reduction and stamina cost, parry negation inside the window, guard break at zero stamina, dagger vs axe stamina cost, bow spawns an arrow with damage, monster telegraph node, alert and retreat states, stagger-vulnerable damage, boss phases 1→2→3 and monotonic phases, corrupt-primary save fallback, invalid-payload fallback that preserves the good backup, negative-stack rejection, pre-Phase-4 save compatibility |
 | Combat input | 14 | real `Input.action_press` paths: pressing J starts a light attack, the first swing opens the combo window, a second press chains to step two, holding L raises the guard, a fresh guard parries and negates damage, releasing L drops it, an equipped bow fires an ArrowProjectile from attack input, Gorehorn starts in phase one and real damage drives phases two and three while the telegraph remains present |
 | Phase 5 | 171 | nine crops, seasons and season wrapping, growth modifiers for season/compost/irrigation/storm/greenhouse, quality grades and prices, locked→tilled→planted→watered→fertilized→harvested plot loop, rain watering, node tiers and regeneration, pickaxe/herb/fishing gates and catches, crafting level gates, firewood/flour/ingot/bread/stew and steel sword crafts, failed crafts consuming nothing, batched crafts, market stock and price moves, atomic buys/sells, ledger income/expense/reset, two daily orders and one-delivery rule, restock at midnight, house tiers/storage/deposit/withdraw/overflow, field purchase, coop/barn, chicken/cow/goat feeding and production, collection, and the farming-to-market economic cycle |
 | Phase 6 | 552 | all seven rank definitions and their renown/quest/level/gear thresholds, eligibility, exam issue/progress/completion/abandon and death reset, every quest definition and objective type, main-quest prerequisites, three-active limit, accept/cancel/turn-in, daily and weekly board rotation and midnight rollover, hidden quests and secrets, emergency defense accept/kill/turn-in, achievements and titles with bonuses, five regional reputation tracks, all dungeon definitions, seeded layout connectivity and a reachable exit, rank gating, chest loot (common/rare and no double-loot), trap damage and cooldown, miniboss spawn, completion rewards and day-based respawn, save round-trip for every new field, legacy saves without Phase 6 fields, rejection of bad rank/quest/stat payloads, a 32-day farming economy stress run for inflation and negative stacks, guild hall construction/panel/interaction, and dungeon scene construction |
 | Phase 7 | 591 | seven chapters and exact titles, beat dictionaries, three powers (unlock order, cost, cooldown, radius, kind, damage ceiling), seven regions (names, blurbs, music, ambience, weather, waystones, levels, connections, monsters in `Enemy.TYPES`, gatherables), region gates (real regions and chapters/ranks), twelve lore entries and three inscriptions, four festivals, six relationship profiles (likes are real items, lines for all four tiers) and Talukdar's mentor flag; chapter advancement is one-way and pays once; powers start locked, cast, cool down in game minutes, expire, need stamina, and never out-scale a weapon; regions start closed with a reason, open by chapter, pay discovery once, unlock a waystone and allow travel through a consumed destination; lore pays once and counts only inscriptions; greetings are once per day, gifts consume items and double liked ones, points cap at 100, tiers and discounts match the tables, and the mentor bonus grows; festival dates and their renown/crop-price/gift bonuses apply; a save round-trip keeps every Phase 7 field and a corrupted payload clamps, drops or resets each one; a cutscene finishes, locks control, skips immediately and restores control |
+| Audio | 245 | mixer graph (five named buses, each sending to Master, a hard limiter with a ceiling at or below 0 dB and no make-up gain), two music/ambience crossfade voices plus 10 effect and 4 interface voices on the right buses, sound-to-bus routing, per-sound rate limit and voice cap, negative trims on every non-master bus, master and music mutes affecting only their own bus, forward-looping streams with an exact frame-count loop end, one-shot streams that never loop, the five-slider/five-mute settings panel instantiating and opening, and the committed audit manifest: all 45 files at 44.1 kHz 16-bit, zero clipped samples, peak at or below −0.5 dBFS, loop seams under 0.05 and ambience level dips under 16 dB |
 | World | 38 | 28 plots (14 locked without the expansion), player spawn, HUD/dialogue, ≥8 monsters, guild/market anchors, the cave mouth/ruin arch/barrow gate/shrine/reeds anchors, three scheduled adventurer NPCs and the rival, camera limits, five-raider raid wave, receptionist spawn, ambient layer, kitchen/forge stations, four fishing spots, coop/barn pens, home door, shop/notice/craft/inventory/guild/home panels, rightward movement from real input, dialogue-driven guild registration reaching rank F and opening the board |
 
-Total: 1,227.
+Total: 2,090.
+
+### Phase 8 audio regression additions
+
+`_test_audio` builds the real mixer graph and checks the repair from four angles:
+
+- **Graph.** All five buses exist, each sends to Master, the Master carries exactly one
+  `AudioEffectHardLimiter` with `ceiling_db ≤ 0` and `pre_gain_db ≤ 0`, the two music players, two
+  ambience players, ten effect voices and four UI voices are on the expected buses, and every
+  non-master trim is negative.
+- **Behaviour.** `ui_*` sounds route to UI and combat sounds to SFX, the per-sound gap and voice cap
+  are in range, the master mute silences only Master, and the music mute silences Music while
+  leaving SFX audible.
+- **Loops.** A village ambience stream loads as 16-bit PCM, loops forward, ends on the exact frame
+  count and is longer than a second; an effect stream never loops.
+- **Assets.** `assets/audio/audio_stats.json` is committed and lists 45 files; every entry is
+  44.1 kHz/16-bit, has no clipped samples and peaks at or below −0.5 dBFS; every music/ambience
+  seam is under 0.05 and every ambience level dip under 16 dB.
+
+The settings checks were extended rather than replaced: new-install defaults now include master
+100%, ambience 70% and interface 80% with nothing muted; a legacy file that only stores
+`audio/music` and `audio/sfx` keeps those values and defaults the new buses; master, ambience and
+interface volumes plus `ui_muted` round-trip through the file; and the applied level is asserted on
+the music bus (volume + −4 dB trim) because playback is no longer per-player.
+
+Wall-clock probe (windowed, `-- --audio-probe`) and asset audit:
+
+```
+AUDIO PROBE START rate=48000.0 buses=5
+PEAK idle                   -200.00 dBFS
+PEAK village bed             -21.93 dBFS
+PEAK storm + rain + thunder   -9.92 dBFS
+PEAK combat burst             -4.03 dBFS
+PEAK boss pile-up             -4.81 dBFS
+PEAK farming + ui             -2.71 dBFS
+PEAK sustained stress         -4.06 dBFS
+PEAK boss pile-up raw         -2.90 dBFS   (limiter bypassed)
+```
+
+`python tools/audio_audit.py --manifest` reports 45 files at 44100 Hz, zero clipped samples,
+loudest peak −0.92 dBFS, worst loop seam 0.0302 and largest ambience dip 13.56 dB.
 
 ### Phase 7 regression additions
 
@@ -265,6 +308,12 @@ stages, chickens/cow/goat, storage and a day's ledger) so the interfaces show re
 - Phase 7 windowed captures: prologue chapter card, village with the campaign HUD, world map, story
   journal and five regions — all produced. Map and journal runs print the known canvas-RID teardown
   warning from quitting while a panel is open; the captures themselves saved correctly.
+- Phase 8 headless boot (`res://src/main.tscn --quit-after 200`) and windowed boot
+  (`--path . --quit-after 300`) — exit 0, no script or parse errors. The forced `--quit-after`
+  path bypasses `Router.quit_game()`, so it prints the known two-object audio teardown warning;
+  the graceful quit path and the audio probe release playbacks first and print no leak.
+- Phase 8 windowed audio probe (`--path . -- --audio-probe`) — real playback through the audio
+  server at the shipped defaults; eight scenarios measured, exit 0, no leak.
 - Windowed graceful quit probe with active music, ambience and SFX — no leaked instances.
 
 ## Manual / visual verification
@@ -310,6 +359,11 @@ Phase 7 frames captured and inspected:
 17. **Journal:** chapters with locked/current states, the current objective and the power section;
     the same wrapping fix was applied.
 
+Phase 8 frame captured and inspected:
+
+18. **Settings:** five bus rows with percentage labels, sliders and mute toggles, plus fullscreen
+    and Back, all inside the 640 × 360 viewport. The captured file is `phase8_settings.png`.
+
 ## Not covered
 
 The following were **not** executed and are not claimed as working:
@@ -336,8 +390,10 @@ The following were **not** executed and are not claimed as working:
   session, and nobody has judged whether the crop/price pacing feels right over a full year.
 - Manual walking/clicking through every panel button: the panels are constructed and their core
   transactions are asserted, but each Store/Take/Buy/Sell/Craft control was not clicked one by one.
-- Audio quality/listening checks for the new chop, mine, fish, craft, plant, coin and animal SFX;
-  only stream loading, volume application and clean shutdown are asserted.
+- Listening to the repaired mix. Peaks, limiter ceiling, clipping, loop seams, fade dips, QOA
+  removal and the new fire-crackle waveform were measured, and the windowed probe exercised real
+  playback through the audio server, but nobody has listened to a session on speakers or
+  headphones; whether the new crackle is pleasant is a human judgement.
 - Footstep audio per surface, hit-stop feel, controller play and camera look-ahead were not
   measured on hardware.
 - Performance profiling on low-end hardware, alternate resolutions and fullscreen toggling.
@@ -346,6 +402,10 @@ The following were **not** executed and are not claimed as working:
 ## Reproduce
 
 ```bash
+python tools/gen_audio.py && python tools/gen_phase7_audio.py   # regenerate at 44.1 kHz
+godot --headless --path . --import                             # PCM import, no QOA
+python tools/audio_audit.py --manifest                         # refresh audio_stats.json
+godot --path . -- --audio-probe                                # windowed mix peaks
 godot --headless --path . --import
 godot --headless --path . res://tests/test_runner.tscn
 godot --headless --path . res://src/main.tscn --quit-after 180
@@ -355,6 +415,7 @@ godot --path . res://src/world/world.tscn -- --shot --combat
 godot --path . res://src/world/world.tscn -- --shot --boss
 godot --path . res://src/world/world.tscn -- --shot --stats
 godot --path . res://src/world/world.tscn -- --shot --market   # Phase 5 captures
+godot --path . res://src/world/world.tscn -- --shot --settings  # Phase 8 settings capture
 godot --path . res://src/world/world.tscn -- --shot --home
 godot --path . res://src/world/world.tscn -- --shot --craft
 godot --path . res://src/world/world.tscn -- --shot --farm
