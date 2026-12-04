@@ -151,9 +151,11 @@ repaired behaviour; **Not hand-tested** means only automated evidence exists.
 - **Affected files:** `src/ui/hud.gd`, `src/world/world.gd`.
 - **Repair:** `HUD.set_guide_hint()` clamps a gold chevron to the screen edge and
   rotates it toward the guide whenever his canvas position leaves the viewport.
-- **Regression test:** Not automated (needs a real viewport); verified by code
-  review and present in the escort capture as the marker above his head.
-- **Verification:** Capture.
+- **Regression test:** Not automated (needs a real viewport). The in-world gold
+  marker above Talukdar is visible in `phase72_awakening.png` and
+  `phase72_escort.png`; the off-screen edge chevron itself was not reproduced in
+  a capture, so it is code-reviewed only.
+- **Verification:** In-world marker by capture; edge arrow not exercised.
 
 ## BUG-7209 — Escort could be lost by wandering, saving or dying
 

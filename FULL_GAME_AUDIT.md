@@ -68,8 +68,11 @@ repaired; the fix is recorded as BUG-7201 to BUG-7205 in `BUG_TRACKER.md`.
 ### World generation and navigation
 - Terrain painting, path painting, prop placement, collision footprint
   (`_mark_blocked`), vegetation scattering, canopy reservation, spawn clearings.
-- Reachability of the awakening clearing, escort road, village threshold,
-  market, farm and guild approach using the builder grid and the new reserved mask.
+- Reachability of the awakening clearing and the escort road using the builder
+  grid and the new reserved mask; the village threshold was confirmed by the
+  input-driven walk. Market, farm, guild and dungeon anchors were only
+  spot-checked through the existing world checks and earlier captures, not by a
+  fresh navigation pass.
 
 ### Combat and enemies
 - Detection, alert, chase, wind-up, attack, retreat, stagger, boss phases.
@@ -134,6 +137,12 @@ repaired; the fix is recorded as BUG-7201 to BUG-7205 in `BUG_TRACKER.md`.
   single uninterrupted input-driven session. See `E2E_TEST_REPORT.md`.
 - Camera framing was checked in still captures, not by playing at several
   resolutions.
+- UI and visual consistency across every panel and region was not re-audited in
+  this phase. Only the settings panel and the three opening frames were looked
+  at; the rest of the interface and the five Phase 7 regions were left to their
+  existing captures and checks.
+- Economy, crafting, guild and dungeon balance was re-read, not re-simulated by
+  hand. Their automated coverage is unchanged.
 - The village plaza itself is not part of Talukdar's route: he stops at the
   threshold because the plaza is dense with market props. Documented in
   `GAME_DESIGN.md`.
