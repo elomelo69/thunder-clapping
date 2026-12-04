@@ -14,6 +14,9 @@ func _ready() -> void:
 
 
 func shake(strength: float, duration: float = 0.22) -> void:
+	# Accessibility: the option scales the trauma, it does not disable feedback.
+	if Game.reduce_shake:
+		strength *= 0.35
 	_strength = maxf(_strength * 0.6, strength)
 	_duration = maxf(0.01, duration)
 	_time_left = _duration

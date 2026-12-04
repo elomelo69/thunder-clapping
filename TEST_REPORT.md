@@ -501,3 +501,27 @@ through farming, the raid, the guild and a commission. The mechanics on that pat
 are covered through their real handlers by the `farming`, `phase5`, `phase6`,
 `world` and `phase72` stages. See `E2E_TEST_REPORT.md` and
 `MANUAL_PLAYTEST_CHECKLIST.md`.
+
+
+## Phase 8 — accessibility, diagnostics and mentor context
+
+Date: 4 December 2026. Branch `phase-8/immersion-polish`.
+
+```
+checks: 2289   failures: 0
+  phase8      18
+RESULT: PASS
+```
+
+The `phase8` stage covers: `reduce_shake` / `reduce_flashes` persistence through
+a real `ConfigFile` round trip, shake strength scaling (10.0 → 3.5 with the
+option on, back to 10.0 with it off), the diagnostics overlay existing in a
+debug build, starting hidden, toggling visible, reporting escort/tutorial/lock
+state and containing no cheat controls, mentor lines changing with the hour,
+weather and post-raid state, and Mitu carrying a walk routine.
+
+Captures added: `docs/screenshots/phase8_settings.png`,
+`docs/screenshots/phase8_diagnostics.png`.
+
+Windowed probe after Phase 8: `frames=600 avg_ms=6.94 p95_ms=8.14
+worst_ms=9.37 fps=144.0 nodes=4558 mem_mb=74.9 video_mb=73.9 enemies=9`.

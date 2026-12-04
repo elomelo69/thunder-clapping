@@ -384,3 +384,21 @@ ahead; a guide stuck for more than two seconds skips a route leg.
 The route ends at the village threshold rather than inside the plaza. The market,
 well and guild props make the plaza a poor escort corridor, and the arrival scene
 is staged there instead.
+
+
+### Accessibility (Phase 8)
+
+Two optional settings sit beside Fullscreen: **Less shake** reduces camera trauma
+to a third, and **Fewer flashes** dims lightning and screen flashes to roughly a
+third of their alpha. Both persist in the settings file, default to off, and are
+purely presentational. A read-only diagnostics overlay (F11, debug builds or
+`--diag`) shows scene, position, chapter, objective, tutorial and escort state,
+movement locks, counts, frame time and audio peak; it contains no cheats.
+
+### Villager routines (Phase 8)
+
+Mitu walks a six-point loop around the open plaza between 07:00 and 19:30 at
+26 px/s and pauses whenever the player is in dialogue or a cutscene. Talukdar's
+escort is a dedicated guide, not a schedule. The service NPCs (Rafi, Rahima,
+Lina, Karim) stay at their stalls and desks so their interaction volumes do not
+move away from the props they belong to.

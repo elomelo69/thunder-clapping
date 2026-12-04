@@ -76,6 +76,8 @@ func _run() -> void:
 	await _test_world()
 	_stage = "phase72"
 	await _test_phase72()
+	_stage = "phase8"
+	await _test_phase8()
 
 
 func _test_game_state() -> void:
@@ -2395,6 +2397,79 @@ func _test_phase72() -> void:
 	reloaded.queue_free()
 	await get_tree().process_frame
 	check(Engine.time_scale == 1.0, "time scale is restored after the playthrough")
+
+
+## Phase 8: accessibility settings, the read-only diagnostics overlay and the
+## mentor's contextual lines.
+func _test_phase8() -> void:
+	var path := "user://test_phase8_settings.cfg"
+	Game.reduce_shake = true
+	Game.reduce_flashes = true
+	Game.save_settings(path)
+	Game.reduce_shake = false
+	Game.reduce_flashes = false
+	Game.load_settings(path)
+	check(Game.reduce_shake, "reduce-shake setting persists")
+	check(Game.reduce_flashes, "reduce-flashes setting persists")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+	var cam := ShakeCamera.new()
+	add_child(cam)
+	Game.reduce_shake = true
+	cam.shake(10.0, 0.3)
+	check(cam._strength <= 4.0, "reduced shake scales trauma (%.1f)" % cam._strength)
+	Game.reduce_shake = false
+	cam.shake(10.0, 0.3)
+	check(cam._strength >= 9.0, "normal shake keeps its strength (%.1f)" % cam._strength)
+	cam.queue_free()
+	await get_tree().process_frame
+
+	Game.start_new_run()
+	Game.flags["intro_done"] = true
+	Game.flags["village_reached"] = true
+	Game.flags["tools_given"] = true
+	Game.flags["tutorial_step"] = 4
+	SaveManager.loaded_position = Vector2.ZERO
+	var world: Variant = (load("res://src/world/world.tscn") as PackedScene).instantiate()
+	add_child(world)
+	for i in 4:
+		await get_tree().process_frame
+	check(world.diagnostics != null, "diagnostics exist in a debug build")
+	check(not world.diagnostics.visible, "diagnostics start hidden")
+	world.diagnostics.toggle()
+	await get_tree().process_frame
+	world.diagnostics._refresh()
+	check(world.diagnostics.visible, "F11 toggle shows the diagnostics")
+	var text: String = world.diagnostics._label.text
+	check(text.contains("ESCORT"), "diagnostics report escort state")
+	check(text.contains("TUTOR"), "diagnostics report tutorial state")
+	check(text.contains("LOCKS"), "diagnostics report movement locks")
+	check(not text.contains("cheat") and not text.contains("give"),
+		"diagnostics are read-only")
+	world.diagnostics.toggle()
+
+	Game.time_of_day = 10.0 * 60.0
+	Game.weather = "clear"
+	var day_lines: Array = world._talukdar_lines()
+	Game.time_of_day = 23.0 * 60.0
+	var night_lines: Array = world._talukdar_lines()
+	Game.weather = "rain"
+	Game.time_of_day = 10.0 * 60.0
+	var rain_lines: Array = world._talukdar_lines()
+	check(str(day_lines) != str(night_lines), "mentor lines react to the hour")
+	check(str(day_lines) != str(rain_lines), "mentor lines react to the weather")
+	Game.flags["raid_done"] = true
+	Game.guild_rank = 1
+	var after_raid: Array = world._talukdar_lines()
+	check(str(after_raid) != str(day_lines), "mentor lines change after the raid")
+	check(after_raid.size() >= 2, "the mentor still has a conversation after the raid")
+
+	check(world._villagers.size() == 1, "one ordinary villager wanders the plaza")
+	check(not (world._villagers[0].schedule as Array).is_empty(),
+		"the wandering villager carries a routine")
+	world.queue_free()
+	await get_tree().process_frame
+	check(Engine.time_scale == 1.0, "time scale is restored after Phase 8 checks")
 
 
 func _drive_player(player: Player, target: Vector2) -> void:

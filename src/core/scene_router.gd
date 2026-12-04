@@ -67,6 +67,8 @@ func fade_in(duration: float = 0.4) -> void:
 
 func flash(color: Color = Color(1, 1, 1, 0.8), duration: float = 0.12) -> void:
 	var rect := ColorRect.new()
+	if Game.reduce_flashes:
+		color.a *= 0.35
 	rect.color = color
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

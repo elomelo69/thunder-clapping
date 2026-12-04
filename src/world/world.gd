@@ -68,7 +68,9 @@ var _adventurers: Array[Npc] = []
 var world_map: WorldMap
 var journal: StoryJournal
 var cutscene: Cutscene
+var diagnostics: GameDiagnostics = null
 var _chapter_scene_busy := false
+var _villagers: Array[Npc] = []
 
 
 func _ready() -> void:
@@ -150,6 +152,14 @@ func _ready() -> void:
 			_guide.set_facing(player.global_position - _guide.global_position)
 			player.facing = (_guide.global_position - player.global_position).normalized()
 			player.camera.zoom = Vector2(1.15, 1.15)
+		if "--diag" in shot_args and diagnostics != null:
+			diagnostics.toggle()
+			diagnostics._refresh()
+		if "--settings" in shot_args:
+			# Documentation capture: show the shipped levels without writing them
+			# to the player's own settings file.
+			Game.reset_audio_defaults()
+			player.global_position = builder.tile_pos(28, 36)
 		_take_screenshot("--farm" in shot_args)
 		return
 	if Game.flags.get("intro_done", false):
@@ -231,6 +241,13 @@ func _create_ui() -> void:
 	game_over.retry_requested.connect(_retry)
 	game_over.menu_requested.connect(_quit_to_menu)
 
+	# Read-only development overlay. It exists only in debug builds or with an
+	# explicit flag, and never adds cheats to a shipped build.
+	if OS.is_debug_build() or "--diag" in OS.get_cmdline_user_args():
+		diagnostics = GameDiagnostics.new()
+		add_child(diagnostics)
+		diagnostics.bind(self)
+
 
 func _spawn_npcs() -> void:
 	_spawn_guide()
@@ -239,6 +256,7 @@ func _spawn_npcs() -> void:
 	_add_npc("karim", "Guildmaster Karim", "npc_villager", Vector2(34, 25.4), "s")
 	_add_npc("lina", "Receptionist Lina", "npc_receptionist", Vector2(36, 26.2), "s")
 	_add_npc("mitu", "Mitu", "npc_child", Vector2(36, 35.5), "w")
+	_spawn_wandering_child()
 
 
 ## Talukdar is the one NPC who is not a static prop: he owns the opening
@@ -265,6 +283,21 @@ func _escort_route() -> PackedVector2Array:
 	for tile: Vector2 in ESCORT_ROUTE:
 		points.append(builder.tile_pos(tile.x, tile.y))
 	return points
+
+
+## Mitu is a child, not a shopkeeper: she is the one ordinary villager who
+## walks a small loop around the open plaza. Her points deliberately avoid the
+## market stall, well and crate clusters so the route is readable.
+func _spawn_wandering_child() -> void:
+	var mitu: Npc = _npcs.get("mitu")
+	if mitu == null:
+		return
+	mitu.schedule = [
+		[7.0, 36.0, 35.5], [9.0, 33.0, 36.4], [11.5, 30.0, 36.2],
+		[14.0, 27.0, 35.6], [17.0, 30.0, 36.2], [19.5, 36.0, 35.5],
+	]
+	mitu.walk_speed = 26.0
+	_villagers.append(mitu)
 
 
 func _add_npc(id: String, speaker: String, sheet: String, tile: Vector2, face: String) -> void:
@@ -1021,17 +1054,40 @@ func _update_region_visit() -> void:
 		Game.discover_region("whispering_forest")
 
 
+## Talukdar's conversation follows the run: the road, the first farming days,
+## the weather, the hour, the guild rank and the raid. He is the mentor, so he
+## should never repeat the same two lines after the player has done something.
 func _talukdar_lines() -> Array:
-	if bool(Game.flags.get("raid_done", false)):
+	if not bool(Game.flags.get("village_reached", false)):
 		return [
+			"Keep to the road. I am not going on without you.",
+			"The village is west, past the bend. You will see the lanterns.",
+		]
+	if bool(Game.flags.get("raid_done", false)):
+		var after: Array = [
 			"The field kept us fed through the raid. You kept us alive.",
 			"The guild will take you now. Go on - you earned it.",
 		]
+		if Game.guild_rank >= 2:
+			after.append("Rank %s. I used to worry about you. Now I just worry about the weather."
+				% Game.rank_name())
+		elif Game.rank_name() == "F":
+			after.append("Lina still has work on that board. A licence means nothing until it is used.")
+		if Game.is_night():
+			after.append("Go home. Even heroes need sleep before a harvest.")
+		return after
 	if bool(Game.flags.get("tools_given", false)):
-		return [
-			"Water the crops after planting, or they will not grow.",
-			"Chop trees by the road for wood. Rocks give stone. Everything sells.",
-		]
+		var lines: Array = []
+		if Game.weather == "rain" or Game.weather == "storm":
+			lines.append("Good rain. The field drinks it, and you save the walk with the can.")
+		elif Game.is_night():
+			lines.append("Late. The crops do not mind, but you should sleep.")
+		else:
+			lines.append("Water the crops after planting, or they will not grow.")
+		lines.append("Chop trees by the road for wood. Rocks give stone. Everything sells.")
+		if int(Game.flags.get("tutorial_step", 0)) >= 4:
+			lines.append("The first harvest is the hard one. After that it is weather and stubbornness.")
+		return lines
 	return ["Follow the road west. The village is not far."]
 
 
@@ -1367,6 +1423,12 @@ func _process(delta: float) -> void:
 	for npc in _adventurers:
 		if npc != null and is_instance_valid(npc):
 			npc.tick_schedule(hour, delta)
+	# Scheduled villagers pause while a scene owns the player, so nobody walks
+	# through the middle of the arrival or a raid conversation.
+	if player.controllable and not _dialogue_open() and not _chapter_scene_busy:
+		for npc in _villagers:
+			if npc != null and is_instance_valid(npc):
+				npc.tick_schedule(hour, delta)
 
 
 ## A safety net against a permanently frozen player: if nothing legitimately
@@ -1655,6 +1717,8 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		player.global_position = builder.tile_pos(34, 26.6)
 	elif "--awaken" in args or "--escort" in args or "--arrival" in args:
 		pass
+	elif "--diag" in args:
+		pass
 	elif farm_view:
 		player.global_position = builder.tile_pos(19, 43)
 	else:
@@ -1674,6 +1738,8 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		file = "shot_escort.png"
 	elif "--arrival" in args:
 		file = "shot_arrival.png"
+	elif "--diag" in args:
+		file = "shot_diag.png"
 	elif "--map" in args:
 		file = "shot_map.png"
 	elif "--journal" in args:

@@ -241,6 +241,21 @@ adventure direction only.
       three inspected captures; a 600-frame windowed performance sample (6.94 ms average).
       Branch `phase-7.2/full-game-repair`; `main` untouched.
 
+## Phase 8 — immersion polish (done)
+
+- [x] Accessibility: **Less shake** scales camera trauma to 35%, **Fewer flashes** dims lightning
+      and screen flashes, both persisted in the settings file and presentational only.
+- [x] Read-only developer diagnostics on F11 (debug builds or `--diag`): scene, position, chapter,
+      objective, tutorial step, escort leg and distance, movement locks, enemy/node counts, frame
+      time, memory, audio peak and the last notification. No cheats or test shortcuts.
+- [x] Contextual mentor dialogue: Talukdar's lines react to the escort, the raid, guild rank, the
+      hour and the weather, and acknowledge the first harvest.
+- [x] Mitu walks a daylight plaza routine and pauses during dialogue and chapter scenes; service
+      NPCs stay at their stalls because their interaction volumes belong to those props.
+- [x] 2,289 checks with 0 failures (18 new), settings and diagnostics captures inspected, and a
+      windowed re-sample at 6.94 ms average frame time. Branch `phase-8/immersion-polish`;
+      `main` untouched.
+
 ## Next — deepening the life sim
 
 1. **Villager routines.** Relationships and gifts now exist, but only the three guild adventurers

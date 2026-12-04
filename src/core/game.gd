@@ -113,6 +113,10 @@ var cinematics_muted: bool = false
 ## and late-night play. Off by default so the soundtrack keeps its dynamics.
 var night_mode: bool = false
 var fullscreen: bool = false
+## Accessibility options, saved with the rest of the settings. Screen shake and
+## flashes stay on by default; reducing them never changes gameplay.
+var reduce_shake: bool = false
+var reduce_flashes: bool = false
 
 var run_active: bool = false
 
@@ -2343,6 +2347,8 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	cinematics_muted = bool(cfg.get_value("audio", "cinematics_muted", cinematics_muted))
 	night_mode = bool(cfg.get_value("audio", "night_mode", night_mode))
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
+	reduce_shake = bool(cfg.get_value("accessibility", "reduce_shake", reduce_shake))
+	reduce_flashes = bool(cfg.get_value("accessibility", "reduce_flashes", reduce_flashes))
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:
@@ -2369,6 +2375,8 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("audio", "cinematics_muted", cinematics_muted)
 	cfg.set_value("audio", "night_mode", night_mode)
 	cfg.set_value("video", "fullscreen", fullscreen)
+	cfg.set_value("accessibility", "reduce_shake", reduce_shake)
+	cfg.set_value("accessibility", "reduce_flashes", reduce_flashes)
 	cfg.save(path)
 	_apply_settings()
 

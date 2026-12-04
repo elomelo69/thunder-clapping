@@ -67,3 +67,17 @@ is the ceiling, not a measured maximum.
 
 Those remain open items for a performance pass with a profiler; no claim is made
 that they are fine.
+
+
+## Phase 8 re-sample
+
+After the accessibility options, diagnostics overlay and villager routine:
+
+```
+PERF PROBE frames=600 seconds=4.17 avg_ms=6.94 p95_ms=8.14 worst_ms=9.37
+           fps=144.0 nodes=4558 mem_mb=74.9 video_mb=73.9 enemies=9
+```
+
+The diagnostics overlay is hidden in this run and only samples every 0.25 s when
+open. The node count rose by six (Mitu's schedule does not add nodes; the overlay
+adds a panel and label). No meaningful change in frame pacing was measured.

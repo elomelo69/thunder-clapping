@@ -141,6 +141,11 @@ the top panel.
 - Save/load (single slot, plus quick save), pause menu, settings (nine category volumes with an
   independent mute per bus, Mute All, Night mode and Reset alongside fullscreen), game-over and
   respawn at the last checkpoint.
+- Accessibility options that persist: **Less shake** keeps a third of the camera trauma and
+  **Fewer flashes** dims lightning and screen flashes. Both are presentational only.
+- Development diagnostics on **F11** (debug builds, or `--diag`): scene, position, chapter,
+  objective, tutorial and escort state, movement locks, enemy/node counts, frame time, memory and
+  the master audio peak. Read-only — there are no cheats in it.
 - All art, music and sound effects generated procedurally by the scripts in `tools/`, including
   dedicated hoe, chop and interaction animations for Ashraful.
 
@@ -203,7 +208,7 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-2,271 automated checks cover autoload registration, game state, content data, generated assets and
+2,289 automated checks cover autoload registration, game state, content data, generated assets and
 per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
 stamina costs, arrow projectiles and input-driven combo/parry/bow/boss-transition paths), attributes
 and skill points, monster alert/retreat states and boss phase escalation, the nine crops and their
@@ -229,8 +234,11 @@ positional pool limits, crossfade players, music priority, scene cleanup, sample
 points, surface fallbacks, the two-column settings panel, settings round-trips and legacy migration
 for the new keys, diagnostics summaries, and a manifest check that all 68 assets are 44.1 kHz
 16-bit with no clipped samples, no fade dip and no loop step. The
-runner exits 0 on success, 1 on failure. See `TEST_REPORT.md` for the latest results and what is not
-covered.
+runner exits 0 on success, 1 on failure. Phase 7.2 adds the input-driven opening stage (`phase72`):
+real dialogue completion followed by real `move_*` input walking Ashraful to Ashmara, plus checks
+for the reserved world mask, passive corridor, save-resume, death-resume and movement-lock net.
+Phase 8 adds `phase8`: accessibility persistence, shake scaling, the diagnostics overlay and
+contextual mentor lines. See `TEST_REPORT.md` for the latest results and what is not covered.
 
 ## Screenshots
 
@@ -274,6 +282,13 @@ Phase 7.2 captures (also in `docs/screenshots/`):
   objective marker visible, the road west ahead.
 - `phase72_escort.png` — Talukdar walking ahead on the road, waiting for the player.
 - `phase72_arrival.png` — the village threshold with the tool-grant objective and chapter 2.
+
+Phase 8 captures (also in `docs/screenshots/`):
+
+- `phase8_settings.png` — the settings panel with all nine categories, Mute All, Night mode,
+  Reset, Less shake, Fewer flashes, Fullscreen and Back.
+- `phase8_diagnostics.png` — the F11 overlay reporting scene, position, story, tutorial, escort,
+  locks, counts, frame time, memory and audio peak over the awakening clearing.
 
 Phase 6 captures (also in `docs/screenshots/`):
 

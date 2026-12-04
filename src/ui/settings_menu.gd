@@ -22,6 +22,8 @@ var _mutes: Dictionary = {}
 var _fullscreen: CheckButton
 var _mute_all: CheckButton
 var _night: CheckButton
+var _reduce_shake: CheckButton
+var _reduce_flashes: CheckButton
 
 
 func _ready() -> void:
@@ -89,12 +91,33 @@ func _build() -> void:
 		Audio.play_sfx("ui_confirm", 0.05, 0.6))
 	toggles.add_child(reset)
 
+	# Accessibility row. Both options are saved with the rest of the settings and
+	# only scale feedback; they never change damage, timing or content.
+	var access := HBoxContainer.new()
+	access.add_theme_constant_override("separation", 6)
+	vbox.add_child(access)
+	_reduce_shake = CheckButton.new()
+	_reduce_shake.text = "Less shake"
+	_reduce_shake.tooltip_text = "Reduce camera shake to a third"
+	_reduce_shake.add_theme_font_size_override("font_size", 8)
+	_reduce_shake.toggled.connect(func(on: bool) -> void:
+		Game.reduce_shake = on
+		Game.save_settings())
+	access.add_child(_reduce_shake)
+	_reduce_flashes = CheckButton.new()
+	_reduce_flashes.text = "Fewer flashes"
+	_reduce_flashes.tooltip_text = "Dim lightning and screen flashes"
+	_reduce_flashes.add_theme_font_size_override("font_size", 8)
+	_reduce_flashes.toggled.connect(func(on: bool) -> void:
+		Game.reduce_flashes = on
+		Game.save_settings())
+	access.add_child(_reduce_flashes)
 	_fullscreen = CheckButton.new()
 	_fullscreen.text = "Fullscreen"
 	_fullscreen.add_theme_font_size_override("font_size", 8)
 	_fullscreen.toggled.connect(func(on: bool) -> void:
 		Game.fullscreen = on)
-	vbox.add_child(_fullscreen)
+	access.add_child(_fullscreen)
 
 	var back := UITheme.button("Back", 320)
 	back.pressed.connect(close)
@@ -177,6 +200,8 @@ func _sync_controls() -> void:
 		_sync_row(key, String(row[1]), volume_property, mute_property)
 	_mute_all.set_pressed_no_signal(Game.master_muted)
 	_night.set_pressed_no_signal(Game.night_mode)
+	_reduce_shake.set_pressed_no_signal(Game.reduce_shake)
+	_reduce_flashes.set_pressed_no_signal(Game.reduce_flashes)
 	_fullscreen.set_pressed_no_signal(Game.fullscreen)
 
 

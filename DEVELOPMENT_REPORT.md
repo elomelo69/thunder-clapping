@@ -912,3 +912,48 @@ No human play session, no full continuous new-game-to-commission input run, no
 low-end hardware benchmark. The escort stops at the village threshold because the
 plaza is dense with market props. These are documented in `FULL_GAME_AUDIT.md`,
 `E2E_TEST_REPORT.md` and `PERFORMANCE_REPORT.md`.
+
+
+## 19. Phase 8 — immersion polish within the verified base
+
+Date: 4 December 2026. Branch `phase-8/immersion-polish`, created from the
+verified `phase-7.2/full-game-repair` head `31f8f92`. Phase 7.2 acceptance checks
+were confirmed first; `main` was not touched.
+
+### Delivered
+
+- **Accessibility settings.** `Game.reduce_shake` and `Game.reduce_flashes` are
+  saved under an `accessibility` section of the settings file, default off, and
+  exposed as "Less shake" / "Fewer flashes" in the settings panel next to
+  Fullscreen. `ShakeCamera.shake()` scales trauma to 35%, `Router.flash()` dims
+  the overlay to 35% alpha. Neither option changes damage, timing or content.
+- **Read-only diagnostics overlay.** `src/ui/game_diagnostics.gd`, toggled with
+  F11, created only in a debug build or with `--diag`. It reports scene, player
+  position and tile, state and health, chapter, objective, tutorial step, escort
+  leg and distance, movement locks, enemy and node counts, FPS, process time,
+  memory, video memory, master bus peak and the last notification. There are no
+  teleports, grants or chapter skips.
+- **Contextual mentor.** Talukdar's lines now branch on whether the escort is
+  active, the raid, guild rank, hour and weather, and mention the first harvest
+  once the tutorial has progressed. The same call still serves the pre-raid and
+  post-raid states.
+- **A living villager.** Mitu walks a six-point plaza routine in daylight, at
+  26 px/s, and pauses whenever the player is in dialogue or a chapter scene so
+  she cannot walk through a mandatory conversation.
+
+### Deliberately not attempted
+
+- Full villager schedules for every NPC: Rahima, Rafi, Karim and Lina anchor
+  interaction volumes (market, notice board, guild desk), and moving them would
+  move those services. They remain stationary by design.
+- Relationship scenes, festival mini-games, new dungeons, controller support and
+  a bespoke capital interior are roadmap items, not part of this pass.
+- Positional audio beyond the campfire and pond: no suitable loop asset exists
+  for the forge, and generating one without a listening pass would be churn.
+
+### Verification
+
+2,289 checks with 0 failures; clean import; the settings and diagnostics frames
+were inspected; the windowed probe was re-run (6.94 ms average, 4,558 nodes).
+No human play session was performed. See `PERFORMANCE_REPORT.md` and
+`MANUAL_PLAYTEST_CHECKLIST.md` for what remains unverified.
