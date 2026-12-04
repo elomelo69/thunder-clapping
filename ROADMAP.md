@@ -222,6 +222,25 @@ adventure direction only.
 - [x] 2,244 automated checks (392 audio), screenshot refreshed, `AUDIO_SYSTEM.md` added. Branch
       `phase-7.1/audio-overhaul`; `main` untouched.
 
+## Phase 7.2 — full-game repair and opening (done)
+
+- [x] Root cause found instead of patching the text: the prologue marked the forest intro done, so
+      the greeting and escort never ran; Talukdar was a static NPC; a goblin spawned 143 px from
+      the awakening inside its detection range; vegetation was scattered before spawn clearings
+      were protected; enemies ignored dialogue locks.
+- [x] Real escort guide: road route, 88 px/s walk, waits at 150 px, resumes at 112 px, two
+      checkpoints, name label, gold marker, HUD edge arrow, one-of-each arrival, saved-escort
+      resume, death restart and stuck recovery.
+- [x] Reserved world mask built before vegetation: awakening clearing, village thresholds and a
+      three-tile road corridor. Canopies that would overlap a reserved cell are refused.
+- [x] Passive opening corridor with normal aggression restored on arrival; monsters can no longer
+      attack a player who is in dialogue, a cutscene or a menu.
+- [x] Monotonic nine-step farming/gathering/trade tutorial driven by real plot, node and ledger
+      events, plus a movement-lock safety net and a new `phase72` regression stage.
+- [x] 2,271 checks with 0 failures, 27 of them new; input-driven walk from awakening to Ashmara;
+      three inspected captures; a 600-frame windowed performance sample (6.94 ms average).
+      Branch `phase-7.2/full-game-repair`; `main` untouched.
+
 ## Next — deepening the life sim
 
 1. **Villager routines.** Relationships and gifts now exist, but only the three guild adventurers

@@ -455,3 +455,49 @@ godot --path . res://src/world/region.tscn -- --shot --region=emberfall
 godot --path . res://src/world/region.tscn -- --shot --region=forgotten_ruins
 godot --path . res://src/world/region.tscn -- --shot --region=stormhold
 ```
+
+
+## Phase 7.2 — opening regression, world reservation and input-driven escort
+
+Date: 4 December 2026. Branch `phase-7.2/full-game-repair`.
+
+Commands:
+
+```bash
+./.tools/Godot_v4.7.2-stable_win64_console.exe --headless --path . --import
+./.tools/Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_runner.tscn
+./.tools/Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 240
+./.tools/Godot_v4.7.2-stable_win64_console.exe --path . --quit-after 240
+```
+
+Latest suite result:
+
+```
+checks: 2271   failures: 0
+  phase72     27
+RESULT: PASS
+```
+
+The new `phase72` stage boots the real world with the forest intro pending,
+advances its dialogue, then follows Talukdar to Ashmara using `Input.action_press`
+on `move_left` / `move_right` / `move_up` / `move_down`. It also covers the
+reserved world mask, the passive opening corridor, damage safety during a
+movement lock, save-resume of the escort and the self-healing movement lock.
+
+New capture commands:
+
+```bash
+./.tools/Godot_v4.7.2-stable_win64_console.exe --path . res://src/world/world.tscn -- --shot --awaken
+./.tools/Godot_v4.7.2-stable_win64_console.exe --path . res://src/world/world.tscn -- --shot --escort
+./.tools/Godot_v4.7.2-stable_win64_console.exe --path . res://src/world/world.tscn -- --shot --arrival
+./.tools/Godot_v4.7.2-stable_win64_console.exe --path . res://src/world/world.tscn -- --perf-probe
+```
+
+Verified: import, full suite, headless boot, windowed boot, three captures
+inspected, a 600-frame windowed performance sample.
+
+Not verified in this phase: a single uninterrupted hand-played run from the menu
+through farming, the raid, the guild and a commission. The mechanics on that path
+are covered through their real handlers by the `farming`, `phase5`, `phase6`,
+`world` and `phase72` stages. See `E2E_TEST_REPORT.md` and
+`MANUAL_PLAYTEST_CHECKLIST.md`.

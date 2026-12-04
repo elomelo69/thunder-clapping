@@ -22,6 +22,7 @@ var _chapter_label: Label
 var _power_label: Label
 var _quest_panel: PanelContainer
 var _quest_label: Label
+var _guide_arrow: Node2D
 var _player: Player
 
 var boss_max := 1.0
@@ -39,6 +40,29 @@ func _ready() -> void:
 	_update_xp()
 
 
+## On-screen directional hint for the escorted guide. When Talukdar is inside
+## the camera the marker above his head is enough; when he is off-screen the
+## HUD puts an arrow on the edge of the view pointing at him.
+func set_guide_hint(screen_pos: Vector2, on_screen: bool, active: bool) -> void:
+	if _guide_arrow == null:
+		return
+	if not active or on_screen:
+		_guide_arrow.visible = false
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var center := vp * 0.5
+	var dir := screen_pos - center
+	if dir.length() < 1.0:
+		dir = Vector2.DOWN
+	var margin := 34.0
+	var scale_x := (vp.x * 0.5 - margin) / maxf(1.0, absf(dir.x))
+	var scale_y := (vp.y * 0.5 - margin) / maxf(1.0, absf(dir.y))
+	var edge := center + dir * minf(scale_x, scale_y)
+	_guide_arrow.position = edge
+	_guide_arrow.rotation = dir.angle()
+	_guide_arrow.visible = true
+
+
 func bind_player(player: Player) -> void:
 	_player = player
 	player.health_changed.connect(_on_health)
@@ -54,6 +78,24 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.get_theme()
 	add_child(root)
+
+	_guide_arrow = Node2D.new()
+	_guide_arrow.name = "GuideArrow"
+	_guide_arrow.visible = false
+	add_child(_guide_arrow)
+	var chevron := Polygon2D.new()
+	chevron.polygon = PackedVector2Array([
+		Vector2(-7, -8), Vector2(9, 0), Vector2(-7, 8), Vector2(-3, 0),
+	])
+	chevron.color = UITheme.GOLD
+	_guide_arrow.add_child(chevron)
+	var rim := Polygon2D.new()
+	rim.polygon = PackedVector2Array([
+		Vector2(-8, -9), Vector2(10, 0), Vector2(-8, 9), Vector2(-8, -9),
+	])
+	rim.color = Color(0.12, 0.09, 0.12, 0.85)
+	rim.z_index = -1
+	_guide_arrow.add_child(rim)
 
 	_flash = ColorRect.new()
 	_flash.color = Color(0.7, 0.08, 0.08, 0.0)

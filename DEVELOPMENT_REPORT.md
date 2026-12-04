@@ -853,3 +853,62 @@ it.
 - `.tools/` (Godot binaries, QA screenshots), `.godot/` and Python caches are ignored.
 - `tests/test_runner.tscn` is the supported entry point for automated checks.
 - The project is ready to open in Godot 4.7 and play with the controls in `README.md`.
+
+
+## 18. Phase 7.2 — critical opening repair and full-game audit
+
+Date: 4 December 2026. Branch `phase-7.2/full-game-repair`, created from the
+verified `phase-7.1/audio-overhaul` head `220a7cd`. `main` was not touched.
+
+### The defect
+
+The player-reported opening was not a text problem. Four systems combined to
+produce it:
+
+1. `prologue.gd` set `intro_done = true` when it finished, so `world.gd` skipped
+   the entire forest introduction.
+2. Talukdar was a static `Npc` at `(72, 46)` with no route or escort state.
+3. A goblin spawned at `(73, 47)`, 143 px from the awakening, inside its 185 px
+   detection range.
+4. `WorldBuilder` scattered vegetation before marking spawn clearings, so trees
+   could canopy over the clearing, and enemies ignored dialogue locks.
+
+### Repairs
+
+- New `EscortGuide` (`src/world/escort_guide.gd` and `.tscn`): route on the
+  painted road, 88 px/s walk, 150 px wait / 112 px resume distances, two
+  checkpoints, facing and walk/idle animation, a name label, a gold objective
+  marker, failure recovery, and an `arrived` signal.
+- The prologue now hands off with `intro_done = false`. The world greets the
+  player, starts the escort and returns control. Old saves that already have
+  `intro_done` but not `village_reached` resume the escort from the nearest road
+  point instead of replaying the intro.
+- Monsters near the awakening and the escort road spawn passive. They patrol and
+  can be attacked, wake when damaged, and normal aggression is restored on
+  arrival. `Enemy._hunting_allowed()` also stops any monster from attacking a
+  player who cannot act.
+- `WorldBuilder` now fills a reserved mask before scattering: the awakening
+  clearing, village thresholds and a three-tile corridor along the road. Trees
+  whose two-tile canopy would overlap a reserved cell are refused.
+- Tutorial objectives advance from real events (`FarmPlot.tended`,
+  `ResourceNode.gathered`, the daily ledger) through a monotonic
+  `tutorial_step`, so out-of-order play never rewinds an instruction.
+- `HUD.set_guide_hint()` draws an edge chevron when the guide leaves the view.
+- `_ensure_control()` releases a movement lock that nothing owns after two
+  seconds; it is a net, not a replacement for correct unlocks.
+- A windowed `--perf-probe` measures frame pacing, nodes and memory.
+
+### Verification
+
+Clean import, 2,271 checks with 0 failures, headless and windowed boots, and
+three inspected captures (`phase72_awakening`, `phase72_escort`,
+`phase72_arrival`). The `phase72` stage walks the player to the village with real
+movement input. Measured windowed sample: 600 frames in 4.17 s, average 6.94 ms,
+95th percentile 8.27 ms, 4,552 nodes, 74.7 MB static memory, nine monsters.
+
+### Limits
+
+No human play session, no full continuous new-game-to-commission input run, no
+low-end hardware benchmark. The escort stops at the village threshold because the
+plaza is dense with market props. These are documented in `FULL_GAME_AUDIT.md`,
+`E2E_TEST_REPORT.md` and `PERFORMANCE_REPORT.md`.

@@ -346,3 +346,41 @@ are measured in in-game minutes on the day clock.
 Four dates, one per season (spring 3, summer 5, autumn 4, winter 1), each with a blurb and a
 bonus: renown, market discount, crop price and gift value. The HUD announces the day and the
 bonus is applied at the market and in relationship gains.
+
+
+## 11. Opening flow (Phase 7.2)
+
+The opening is a guided sequence, not a spawn into a hostile map.
+
+1. The prologue owns the city, the unemployment, the strike and the awakening
+   card. Watching or skipping it both end with `intro_done = false`.
+2. The world loads in the awakening clearing with Ashraful on the ground and
+   Talukdar already beside him. The camera pushes in slightly so both are in
+   frame, and Talukdar greets him by name before any control is handed over.
+3. The escort begins. Talukdar walks the painted road west toward Ashmara at
+   88 px/s — slower than Ashraful's 98 px/s walk — and waits when the player is
+   more than 150 px behind. He resumes inside 112 px, pauses at two checkpoints,
+   faces the player while stationary, and carries a name label and a gold marker.
+   The HUD shows an edge arrow when he is off-screen.
+4. Monsters within 560 px of the clearing or 280 px of the road are passive
+   during the escort. They still patrol and can be attacked; hitting one wakes
+   it. No monster may attack while the player is movement-locked.
+5. Reaching the village threshold ends the escort. Talukdar turns, the arrival
+   dialogue runs, and the starter kit (hoe, watering can, axe, rice/carrot/
+   cabbage seed, 25 coins) is granted exactly once. Tools are tied to
+   `tools_given`, so a reload cannot duplicate them.
+6. Chapter 2 starts with the tutorial: till → plant → water → harvest → chop
+   wood → split firewood → sell → buy. Each step is a short objective driven by
+   the action itself. Steps only move forward; a player who skips ahead is not
+   pushed back.
+7. Normal aggression returns the moment the village is reached, including on the
+   road back out.
+
+Recovery rules: saving mid-escort and reloading puts Talukdar on the nearest road
+point; dying before arrival respawns Ashraful in the clearing and restarts the
+walk; if the player runs more than 640 px away the guide relocates to the road
+ahead; a guide stuck for more than two seconds skips a route leg.
+
+The route ends at the village threshold rather than inside the plaza. The market,
+well and guild props make the plaza a poor escort corridor, and the arrival scene
+is staged there instead.

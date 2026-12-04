@@ -74,6 +74,8 @@ func _run() -> void:
 	await _test_phase7()
 	_stage = "world"
 	await _test_world()
+	_stage = "phase72"
+	await _test_phase72()
 
 
 func _test_game_state() -> void:
@@ -2251,6 +2253,167 @@ func _test_phase7() -> void:
 	check(not cutscene.visible, "a skipped cutscene hides its overlay")
 	host.queue_free()
 	await get_tree().process_frame
+
+
+## Phase 7.2: the opening must be a real escort, not an objective pointing at
+## a farmer who never moves. This drives the actual intro dialogue and then
+## walks the player to the village with movement input.
+func _test_phase72() -> void:
+	Game.start_new_run()
+	Game.flags["prologue_done"] = true
+	SaveManager.loaded_position = Vector2.ZERO
+	var world: Variant = (load("res://src/world/world.tscn") as PackedScene).instantiate()
+	add_child(world)
+	for i in 4:
+		await get_tree().process_frame
+	check(world._guide != null and is_instance_valid(world._guide),
+		"Talukdar spawns as an escort guide")
+	check(world._guide.route.size() >= 10, "the escort carries the full road route")
+	check(not (world._guide.checkpoints as Array).is_empty(),
+		"the escort has checkpoints")
+	check(world.builder.is_reserved(69, 45), "the awakening clearing is reserved")
+	check(world.builder.is_reserved(60, 40), "the escort road is reserved")
+	check(world.builder.is_reserved(47, 33), "the village approach is reserved")
+	var blocked_route := 0
+	var blocked_list := ""
+	for point: Vector2 in world._guide.route:
+		var tx := int(point.x / WorldBuilder.TILE)
+		var ty := int(point.y / WorldBuilder.TILE)
+		if world.builder.is_blocked(tx, ty):
+			blocked_route += 1
+			blocked_list += "(%d,%d) " % [tx, ty]
+	check(blocked_route == 0, "every escort waypoint is walkable (%d blocked: %s)"
+		% [blocked_route, blocked_list])
+	check(world.builder.is_reserved(73, 47), "the old goblin spawn is inside the reserved corridor")
+
+	# Real dialogue, advanced one line at a time.
+	for i in 400:
+		await get_tree().process_frame
+		if world.dialogue._active:
+			world.dialogue.advanced.emit()
+		if bool(Game.flags.get("intro_done", false)) and world._guide.started:
+			break
+	check(bool(Game.flags.get("intro_done", false)), "the forest intro completes")
+	check(world._guide.started, "Talukdar begins walking after the dialogue")
+	check(world.player.controllable, "control returns before the escort starts")
+	check(Game.objective.contains("Talukdar"), "the objective names Talukdar")
+	var near: float = world.player.global_position.distance_to(world._guide.global_position)
+	check(near < 220.0, "Talukdar is beside the player at the awakening (%.0f px)" % near)
+	check(not world.builder.is_blocked(int(world._guide.global_position.x / 32.0),
+			int(world._guide.global_position.y / 32.0)),
+		"Talukdar does not stand inside scenery")
+
+	# The safety corridor: nearby monsters watch but do not hunt.
+	var passive := 0
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e != null and e.passive:
+			passive += 1
+	check(passive >= 1, "monsters near the opening are passive during the escort")
+	var guard: Enemy = null
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		var e := node as Enemy
+		if e != null and e.passive:
+			guard = e
+			break
+	if guard != null:
+		var hp_before: float = world.player.health
+		guard.global_position = world.player.global_position + Vector2(26, 0)
+		guard.state = Enemy.State.IDLE
+		for i in 30:
+			await get_tree().physics_frame
+		check(guard.state != Enemy.State.CHASE, "a passive monster does not chase the player")
+		check(is_equal_approx(world.player.health, hp_before),
+			"a passive monster cannot damage the player")
+		# Talking also protects the player from an already-aggro monster.
+		guard.passive = false
+		guard.state = Enemy.State.CHASE
+		world.player.controllable = false
+		guard.global_position = world.player.global_position + Vector2(24, 0)
+		guard._cooldown = 0.0
+		for i in 40:
+			await get_tree().physics_frame
+		check(is_equal_approx(world.player.health, hp_before),
+			"monsters cannot attack during dialogue or a menu lock")
+		world.player.controllable = true
+		guard.passive = true
+		guard.state = Enemy.State.IDLE
+
+	# Real movement input: follow the guide to the village.
+	Engine.time_scale = 3.0
+	var frames := 0
+	while frames < 1400 and not bool(Game.flags.get("village_reached", false)):
+		if world.player.controllable and is_instance_valid(world._guide):
+			_drive_player(world.player, world._guide.global_position + Vector2(0, 22))
+		await get_tree().physics_frame
+		frames += 1
+	_release_move_input()
+	Engine.time_scale = 1.0
+	check(bool(Game.flags.get("village_reached", false)),
+		"input-driven following reaches Ashmara (%d frames)" % frames)
+	# The arrival scene runs its own dialogue and chapter card; advance both.
+	for i in 900:
+		await get_tree().process_frame
+		if world.dialogue._active:
+			world.dialogue.advanced.emit()
+		if world.cutscene.is_playing():
+			world.cutscene.skip()
+		if bool(Game.flags.get("tools_given", false)) and not world.dialogue._active:
+			break
+	check(Game.item_count("hoe") == 1 and Game.item_count("axe") == 1,
+		"the village hands over the starter tools")
+	check(int(Game.flags.get("tutorial_step", 0)) >= 1, "the farming tutorial starts on arrival")
+	check(Game.chapter >= 2, "arrival advances to chapter two")
+
+	world.queue_free()
+	await get_tree().process_frame
+
+	# Loading an introductory save: the guide is rebuilt on the road, not lost.
+	Game.flags["village_reached"] = false
+	Game.flags["intro_done"] = true
+	SaveManager.loaded_position = Vector2(60 * 32, 40 * 32)
+	var reloaded: Variant = (load("res://src/world/world.tscn") as PackedScene).instantiate()
+	add_child(reloaded)
+	for i in 4:
+		await get_tree().process_frame
+	check(reloaded._guide != null and reloaded._guide.started,
+		"a save loaded mid-escort restores the guide")
+	check(reloaded._guide.global_position.distance_to(reloaded.player.global_position) < 520.0,
+		"the restored guide appears near the player")
+	check(not bool(Game.flags.get("village_reached", false)),
+		"a resumed escort does not skip the village arrival")
+
+	# Movement-lock recovery: nothing owns control, so the run cannot stay frozen.
+	reloaded.player.controllable = false
+	Engine.time_scale = 4.0
+	for i in 90:
+		await get_tree().process_frame
+	Engine.time_scale = 1.0
+	check(reloaded.player.controllable, "a stray movement lock heals itself (grace %.2f intro %s dlg %s panel %s)"
+		% [reloaded._control_grace, str(reloaded._intro_running),
+			str(reloaded._dialogue_open()), str(reloaded._any_panel_open())])
+	reloaded.queue_free()
+	await get_tree().process_frame
+	check(Engine.time_scale == 1.0, "time scale is restored after the playthrough")
+
+
+func _drive_player(player: Player, target: Vector2) -> void:
+	var d := target - player.global_position
+	for action: String in ["move_left", "move_right", "move_up", "move_down"]:
+		Input.action_release(action)
+	if d.x > 8.0:
+		Input.action_press("move_right")
+	elif d.x < -8.0:
+		Input.action_press("move_left")
+	if d.y > 8.0:
+		Input.action_press("move_down")
+	elif d.y < -8.0:
+		Input.action_press("move_up")
+
+
+func _release_move_input() -> void:
+	for action: String in ["move_left", "move_right", "move_up", "move_down"]:
+		Input.action_release(action)
 
 
 func _test_world() -> void:

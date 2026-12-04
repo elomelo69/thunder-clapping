@@ -254,15 +254,18 @@ func _finish(skipped: bool) -> void:
 	_stop_drift()
 	if skipped:
 		Audio.stop_ambience()
-	# The world picks the run up from the clearing: the prologue owns the
-	# discovery, so the old in-world intro must not replay it.
+	# The prologue owns the city, the strike and the awakening. The forest
+	# scene owns Talukdar: it must still greet the player and walk them in, so
+	# the intro is deliberately not marked done here. Marking it done was what
+	# left the player alone with an objective pointing at a stationary farmer.
 	Game.flags["prologue_done"] = true
-	Game.flags["intro_done"] = true
-	Game.flags["met_farmer"] = true
+	Game.flags["intro_done"] = false
+	Game.flags["met_farmer"] = false
+	Game.flags["tutorial_step"] = 0
 	Game.mark_story_seen("ch1")
 	if Game.chapter < 1:
 		Game.start_chapter(1)
-	Game.set_objective("Follow Talukdar west to Ashmara village.")
+	Game.set_objective("Wake up. Someone is calling your name.")
 	Game.time_of_day = 8.0 * 60.0
 	Game.weather = "clear"
 	Audio.play_music("village", 1.5)

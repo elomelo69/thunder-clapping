@@ -57,6 +57,11 @@ the top panel.
 - Cinematic prologue rebuilt for Phase 7: the last street night in a pixel city, a month of
   unemployment and begging, the strike, a blackout with thunder and heartbeat, and the forest
   awakening where Talukdar finds him. Skippable, with letterboxing, portraits, fades and weather.
+- Guided opening: Talukdar stands beside Ashraful in the clearing, greets him by name, then walks
+  the road to Ashmara at a pace the player can follow. He waits when you fall behind, pauses at
+  two checkpoints, faces you when he speaks, carries a name label and a gold marker, and the HUD
+  points to him when he leaves the frame. Monsters near the awakening and the road are passive
+  until the escort ends; the shift to normal danger happens on arrival.
 - Seven-chapter campaign (The Man Who Fell from the Sky → The Mystery of the Thunder) driven by
   real milestones: village work, first harvest, the raid, guild registration, first contract,
   regional travel and the three storm inscriptions. Chapters gate roads, powers and rewards and
@@ -198,7 +203,7 @@ repository can be rebuilt from source at any time.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-2,244 automated checks cover autoload registration, game state, content data, generated assets and
+2,271 automated checks cover autoload registration, game state, content data, generated assets and
 per-item icons, combat (including player death, blocking, parries, guard breaks, weapon-style
 stamina costs, arrow projectiles and input-driven combo/parry/bow/boss-transition paths), attributes
 and skill points, monster alert/retreat states and boss phase escalation, the nine crops and their
@@ -263,6 +268,13 @@ Phase 7.1 capture (also in `docs/screenshots/`):
 - `phase71_settings.png` — the settings panel with all nine category sliders, one mute toggle per
   bus, Mute All, Night mode, Reset, fullscreen and Back in two compact columns.
 
+Phase 7.2 captures (also in `docs/screenshots/`):
+
+- `phase72_awakening.png` — Ashraful on the ground with Talukdar beside him, name label and
+  objective marker visible, the road west ahead.
+- `phase72_escort.png` — Talukdar walking ahead on the road, waiting for the player.
+- `phase72_arrival.png` — the village threshold with the tool-grant objective and chapter 2.
+
 Phase 6 captures (also in `docs/screenshots/`):
 
 - `phase6_guild_exterior.png` — the guild hall front in Ashmara with the adventurer NPCs outside.
@@ -280,6 +292,11 @@ Phase 6 captures (also in `docs/screenshots/`):
 - `TEST_REPORT.md` — exact commands, results and coverage gaps.
 - `AUDIO_SYSTEM.md` — mixer architecture, generation pipeline, diagnostics and listening checklist.
 - `ASSET_LICENSES.md` — provenance and licences.
+- `FULL_GAME_AUDIT.md` — what was audited in Phase 7.2, findings and remaining limits.
+- `BUG_TRACKER.md` — every repaired defect with cause, files, repair and regression check.
+- `E2E_TEST_REPORT.md` — the input-driven opening test and what is still integration-only.
+- `PERFORMANCE_REPORT.md` — the windowed 600-frame sample and what it does not prove.
+- `MANUAL_PLAYTEST_CHECKLIST.md` — the human pass still owed to this build.
 
 ## Known limitations
 
@@ -287,8 +304,12 @@ Phase 6 captures (also in `docs/screenshots/`):
   arithmetic and automated checks, not by a long hand-played campaign.
 - The full farming-to-market cycle is covered in code, but no one has played a multi-season farm
   by hand to judge whether the pacing feels right.
-- The prologue and guild registration are written and load, but the full input-driven sequence has
-  not been played end-to-end (see `TEST_REPORT.md`).
+- The opening is now covered by an input-driven test (intro → escort → village arrival → tools →
+  chapter 2), but the rest of a new game — farming, the raid, guild registration, a commission —
+  is still covered through direct integration calls rather than one continuous session.
+- No human has played the repaired opening yet; camera framing was judged from still captures.
+- The escort stops at the village threshold, not inside the plaza, because the market and well
+  props make the plaza a poor walking corridor.
 - Phase 7 regions are generated from one builder, so they share a tile vocabulary and prop set;
   they differ by terrain recipe, tint, props, monsters, weather and music rather than bespoke maps.
   Mistwood, Frostveil, Emberfall, the Ruins and Stormhold have not been hand-explored for pacing.

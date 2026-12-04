@@ -29,6 +29,12 @@ phase branches are where development happens.
 - Verify the game actually launches, not just that tests pass:
   `./.tools/Godot_v4.7.2-stable_win64_console.exe --headless --path . --quit-after 240`
   and a windowed run of the main scene when rendering matters.
+- The suite includes input-driven opening coverage (stage `phase72`): it presses the real
+  `move_*` actions and follows Talukdar to the village. Do not replace it with direct state
+  changes when touching the intro, the escort or enemy aggression.
+- Frame pacing can be sampled with the windowed probe:
+  `./.tools/Godot_v4.7.2-stable_win64_console.exe --path . res://src/world/world.tscn -- --perf-probe`
+  Record the machine and window size with the result.
 - If any test or launch check fails, repair the cause before committing. Never suppress
   warnings, weaken assertions or delete working features to make the suite green.
 
@@ -37,6 +43,8 @@ phase branches are where development happens.
 - Update, in the same phase branch: `README.md`, `ROADMAP.md`, `GAME_DESIGN.md`,
   `DEVELOPMENT_REPORT.md`, `TEST_REPORT.md` and `ASSET_LICENSES.md` (and screenshots under
   `docs/screenshots/` when the phase changes what the player sees).
+- Repair phases also keep `FULL_GAME_AUDIT.md`, `BUG_TRACKER.md`, `E2E_TEST_REPORT.md`,
+  `PERFORMANCE_REPORT.md` and `MANUAL_PLAYTEST_CHECKLIST.md` current, with honest gaps.
 - Report honestly: list what was verified and what was not, including checks that could not
   be run and features that remain unhand-tested.
 

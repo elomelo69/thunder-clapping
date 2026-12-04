@@ -41,6 +41,7 @@ func setup(resource_kind: Kind, art_variant: int = 0) -> void:
 
 
 func _ready() -> void:
+	add_to_group("gatherables")
 	collision_layer = 1
 	collision_mask = 0
 	var d: Dictionary = DATA[kind]

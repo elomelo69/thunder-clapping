@@ -5,6 +5,21 @@ extends Node2D
 const PLAYER_SCENE := preload("res://src/actors/player.tscn")
 const ENEMY_SCENE := preload("res://src/actors/enemy.tscn")
 const NPC_SCENE := preload("res://src/actors/npc.tscn")
+const ESCORT_SCENE := preload("res://src/world/escort_guide.tscn")
+
+## The road Talukdar walks from the awakening clearing to Ashmara. Every point
+## sits on the painted road, which is why the route stays clear of the trees
+## and buildings the vegetation pass later scatters.
+const ESCORT_ROUTE := [
+	Vector2(70.5, 44.8), Vector2(69, 45), Vector2(67, 43.5), Vector2(64, 42),
+	Vector2(60, 40), Vector2(56, 38), Vector2(53, 36), Vector2(50, 35),
+	Vector2(47, 33.5), Vector2(44, 33),
+]
+## Route indices where he stops, turns around and waits for the player. The
+## route ends at the village threshold; the plaza itself is full of market
+## props and he hands the player over there.
+const ESCORT_CHECKPOINTS := [4, 7]
+const AWAKEN_TILE := Vector2(69, 45)
 
 @onready var ground: TileMapLayer = $Ground
 @onready var overlay_layer: TileMapLayer = $OverlayLayer
@@ -42,6 +57,9 @@ var _fireflies: CPUParticles2D
 var _intro_running := false
 var _game_over_shown := false
 var _escort_npc: Npc = null
+var _guide: EscortGuide = null
+var _guide_arrow_was_visible := false
+var _monster_safety := true
 var _region_visit := ""
 var _story_bosses: Dictionary = {}
 var _defense_wave: Array[Enemy] = []
@@ -90,18 +108,62 @@ func _ready() -> void:
 	Game.rank_exam_started.connect(_on_rank_exam_started)
 	Game.quest_changed.connect(_on_quests_changed)
 	_on_quests_changed()
-	if "--shot" in OS.get_cmdline_user_args():
+	if "--perf-probe" in OS.get_cmdline_user_args():
 		Game.flags["intro_done"] = true
 		Game.flags["village_reached"] = true
 		player.controllable = true
-		_take_screenshot("--farm" in OS.get_cmdline_user_args())
+		_run_perf_probe()
+		return
+	if "--shot" in OS.get_cmdline_user_args():
+		var shot_args := OS.get_cmdline_user_args()
+		Game.flags["intro_done"] = true
+		Game.flags["village_reached"] = true
+		player.controllable = true
+		if "--awaken" in shot_args or "--escort" in shot_args or "--arrival" in shot_args:
+			Game.flags["village_reached"] = false
+			Game.flags["intro_done"] = true
+			Game.set_objective("Follow Talukdar west to Ashmara village.")
+			if "--escort" in shot_args:
+				player.global_position = builder.tile_pos(64.5, 42.6)
+				_guide.global_position = builder.tile_pos(62.6, 42.0)
+				_guide.begin(4)
+			elif "--arrival" in shot_args:
+				Game.flags["village_reached"] = true
+				Game.flags["tools_given"] = true
+				Game.flags["tutorial_step"] = 1
+				# Set the chapter without its cinematic banners so the capture shows
+				# the arrival frame itself rather than four overlapping toasts.
+				Game.chapter = 2
+				Game.chapter_changed.emit(2)
+				Game.add_item("hoe", 1)
+				Game.add_item("water", 1)
+				Game.add_item("axe", 1)
+				player.global_position = builder.tile_pos(41.5, 33.4)
+				_guide.global_position = builder.tile_pos(43.2, 33.2)
+				_guide.begin(8)
+				Game.set_objective("Take the field path south and till a plot with the hoe (E).")
+			else:
+				_guide.global_position = player.global_position + Vector2(78, 10)
+				_guide.begin(0)
+			_guide.state = EscortGuide.GuideState.PAUSED
+			_guide._pause_time = 30.0
+			_guide.set_facing(player.global_position - _guide.global_position)
+			player.facing = (_guide.global_position - player.global_position).normalized()
+			player.camera.zoom = Vector2(1.15, 1.15)
+		_take_screenshot("--farm" in shot_args)
 		return
 	if Game.flags.get("intro_done", false):
 		player.controllable = true
 		if Game.objective != "":
 			Game.set_objective(Game.objective)
 		_restore_raid_if_needed()
-		CombatFX.toast_banner(hud, "Ashmara Village")
+		if not bool(Game.flags.get("village_reached", false)):
+			# A save made before the tools were handed over resumes the escort
+			# at the nearest road point instead of leaving Talukdar behind.
+			_start_escort(true)
+		else:
+			_release_intro_monsters()
+			CombatFX.toast_banner(hud, "Ashmara Village")
 	else:
 		_play_intro()
 	_update_environment(0.016)
@@ -171,12 +233,38 @@ func _create_ui() -> void:
 
 
 func _spawn_npcs() -> void:
-	_add_npc("talukdar", "Talukdar", "npc_farmer", Vector2(72, 46), "sw")
+	_spawn_guide()
 	_add_npc("rahima", "Elder Rahima", "npc_villager", Vector2(27, 35.4), "s")
 	_add_npc("rafi", "Merchant Rafi", "npc_villager", Vector2(29, 35.2), "s")
 	_add_npc("karim", "Guildmaster Karim", "npc_villager", Vector2(34, 25.4), "s")
 	_add_npc("lina", "Receptionist Lina", "npc_receptionist", Vector2(36, 26.2), "s")
 	_add_npc("mitu", "Mitu", "npc_child", Vector2(36, 35.5), "w")
+
+
+## Talukdar is the one NPC who is not a static prop: he owns the opening
+## escort, so he is spawned as a guide that can walk, wait and be recovered.
+func _spawn_guide() -> void:
+	_guide = ESCORT_SCENE.instantiate() as EscortGuide
+	_guide.npc_id = "talukdar"
+	_guide.speaker = "Talukdar"
+	_guide.sheet_name = "npc_farmer"
+	_guide.face_dir = "w"
+	_guide.builder = builder
+	_guide.route = _escort_route()
+	_guide.checkpoints = ESCORT_CHECKPOINTS.duplicate()
+	_guide.position = builder.tile_pos(ESCORT_ROUTE[0].x, ESCORT_ROUTE[0].y)
+	_guide.name = "Npc_talukdar"
+	entities.add_child(_guide)
+	_guide.arrived.connect(_on_guide_arrived)
+	_guide.zone.used.connect(func(_p: Node) -> void: _talk_to("talukdar"))
+	_npcs["talukdar"] = _guide
+
+
+func _escort_route() -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for tile: Vector2 in ESCORT_ROUTE:
+		points.append(builder.tile_pos(tile.x, tile.y))
+	return points
 
 
 func _add_npc(id: String, speaker: String, sheet: String, tile: Vector2, face: String) -> void:
@@ -290,12 +378,29 @@ func _make_trigger(tile: Vector2, size: Vector2) -> Area2D:
 
 
 func _spawn_regular_monsters() -> void:
+	# Nothing dangerous lives inside the awakening clearing or on the first
+	# stretch of the escort road. The old goblin at (73, 47) stood four tiles
+	# from the spawn and reached the player before the first line of dialogue.
 	for spawn: Array in [
-		["goblin", 61, 37], ["goblin", 66, 33], ["goblin", 73, 47],
-		["slime", 52, 42], ["slime", 56, 44], ["slime", 63, 46],
+		["goblin", 61, 37], ["goblin", 66, 31], ["goblin", 76, 40],
+		["slime", 52, 42], ["slime", 56, 44], ["slime", 55, 48],
 		["goblin", 48, 38], ["slime", 61, 25],
 	]:
 		_spawn_enemy(String(spawn[0]), float(spawn[1]), float(spawn[2]))
+
+
+## Shortest distance from a point to the escort road, used to keep monsters
+## from patrolling across the opening walk.
+func _distance_to_route(point: Vector2) -> float:
+	var best := INF
+	var route := _escort_route()
+	for i in route.size() - 1:
+		var a := route[i]
+		var b := route[i + 1]
+		var ab := b - a
+		var t := clampf((point - a).dot(ab) / maxf(0.001, ab.length_squared()), 0.0, 1.0)
+		best = minf(best, point.distance_to(a + ab * t))
+	return best
 
 
 func _spawn_enemy(kind: String, tx: float, ty: float) -> Enemy:
@@ -304,6 +409,13 @@ func _spawn_enemy(kind: String, tx: float, ty: float) -> Enemy:
 		return null
 	e.configure(kind)
 	e.position = builder.tile_pos(tx, ty)
+	# A safety corridor around the opening: these monsters still patrol and can
+	# be fought, but they do not hunt until the escort is over.
+	if _monster_safety and not bool(Game.flags.get("village_reached", false)) \
+			and kind != "boss":
+		var start := builder.tile_pos(AWAKEN_TILE.x, AWAKEN_TILE.y)
+		if e.position.distance_to(start) < 560.0 or _distance_to_route(e.position) < 280.0:
+			e.passive = true
 	e.name = "Enemy_%s_%d" % [kind, entities.get_child_count()]
 	entities.add_child(e)
 	_raid_enemies.append(e)
@@ -330,6 +442,10 @@ func _spawn_boss() -> void:
 func _connect_plots() -> void:
 	for plot: FarmPlot in builder.plots:
 		plot.harvested.connect(_on_harvest)
+		plot.tended.connect(_on_plot_tended)
+	for node: Node in get_tree().get_nodes_in_group("gatherables"):
+		if node.has_signal("gathered"):
+			node.gathered.connect(_on_gathered)
 
 
 # ------------------------------------------------------------------- story
@@ -378,6 +494,9 @@ func _enter_region(id: String) -> void:
 	Router.change_scene("res://src/world/region.tscn")
 
 
+## The forest half of the opening: Talukdar is already at the player's side,
+## speaks to them, and then actually walks them to the village. The prologue
+## owns the storm and the city; this scene owns the hand-off into gameplay.
 func _play_intro() -> void:
 	_intro_running = true
 	player.controllable = false
@@ -393,27 +512,141 @@ func _play_intro() -> void:
 		Audio.play_sfx("thunder", 0.0, 1.0)
 		await get_tree().create_timer(0.9).timeout
 	Audio.play_music("village", 1.5)
+	_frame_awakening()
 	await dialogue.run("Talukdar", [
 		"Hey. Hey! Can you hear me?",
-		"...You are alive. Good. The storm dropped you right in my clearing.",
-		"I am Talukdar. I farm south of here. Can you stand?",
+		"Easy. Do not sit up too fast. The storm dropped you right in my clearing.",
+		"I am Talukdar. I farm south of here, past the village. Can you stand?",
 	])
 	await dialogue.run("Ashraful", [
 		"...I think so. Where is this?",
-		"Ashmara, boy. The edge of the world, some say.",
 	])
 	await dialogue.run("Talukdar", [
-		"Come to the village when you catch your breath. Follow the road west.",
-		"Everyone works here. Even the ones who arrive by lightning.",
+		"Ashmara. The edge of the world, some say.",
+		"Come on. I will walk you in - the wood is no place to wake up alone.",
+		"Stay close and keep to the road. Everyone works here, even the ones who arrive by lightning.",
 	])
 	Game.flags["intro_done"] = true
 	Game.flags["met_farmer"] = true
-	Game.set_objective("Follow Talukdar to Ashmara village (west).")
 	Game.time_of_day = 8.0 * 60.0
 	weather.set_weather("clear")
 	player.controllable = true
 	_intro_running = false
-	CombatFX.toast_banner(hud, "Ashmara Village")
+	_start_escort(false)
+
+
+## A short framing beat: look at Talukdar before the first line so neither
+## character is off-camera or lost behind a tree.
+func _frame_awakening() -> void:
+	if player == null or _guide == null or not is_instance_valid(_guide):
+		return
+	player.facing = (_guide.global_position - player.global_position).normalized()
+	_guide.global_position = player.global_position + Vector2(78, 10)
+	_guide.set_facing(player.global_position - _guide.global_position)
+	var cam := player.camera
+	if cam == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(cam, "zoom", Vector2(1.12, 1.12), 0.8)
+	tw.tween_interval(0.5)
+	tw.tween_property(cam, "zoom", Vector2(1.0, 1.0), 0.9)
+
+
+## Start (or resume) the walk to Ashmara. `resume` is used when a save is
+## loaded mid-escort: Talukdar reappears on the nearest road point.
+func _start_escort(resume: bool = false) -> void:
+	if _guide == null or not is_instance_valid(_guide):
+		return
+	if bool(Game.flags.get("village_reached", false)):
+		return
+	var index := 0
+	if resume:
+		index = _guide.nearest_route_index(player.global_position)
+		if _guide.global_position.distance_to(player.global_position) > 460.0:
+			_guide.global_position = _guide.route[index] + Vector2(-34, 0)
+		Game.notify("Talukdar is waiting on the road west.")
+	_guide.begin(index)
+	Game.flags["escort_started"] = true
+	Game.set_objective("Follow Talukdar west to Ashmara village.")
+	if not resume:
+		CombatFX.toast_banner(hud, "FOLLOW TALUKDAR")
+		Game.notify("He walks ahead and waits if you fall behind. Keep to the road.")
+
+
+func _on_guide_arrived() -> void:
+	if bool(Game.flags.get("village_reached", false)):
+		return
+	# Fallback for a route finish just outside the trigger: the escort cannot
+	# end with the guide standing one tile short of the village.
+	var village := builder.tile_pos(44, 33)
+	if player != null and player.global_position.distance_to(village) < 220.0:
+		_on_village_entered()
+
+
+## The opening corridor is cleared the moment the escort is over, not before:
+## normal aggression applies everywhere else the whole time.
+func _release_intro_monsters() -> void:
+	_monster_safety = false
+	for e: Node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := e as Enemy
+		if enemy != null:
+			enemy.passive = false
+
+
+func _update_guide(_delta: float) -> void:
+	if _guide == null or not is_instance_valid(_guide):
+		return
+	var active := _guide.started and not _guide.finished
+	var screen := _guide.get_global_transform_with_canvas().origin
+	var vp := get_viewport_rect().size
+	var margin := 30.0
+	var on_screen := screen.x > margin and screen.x < vp.x - margin \
+		and screen.y > margin and screen.y < vp.y - margin
+	if hud != null:
+		hud.set_guide_hint(screen, on_screen, active)
+	if active and not _guide_arrow_was_visible and not on_screen:
+		_guide_arrow_was_visible = true
+	elif on_screen:
+		_guide_arrow_was_visible = false
+
+
+## Tutorial steps advance monotonically; a player who does things out of order
+## is never pushed back to an earlier instruction.
+func _tutorial_set(step: int, text: String) -> void:
+	var current := int(Game.flags.get("tutorial_step", 0))
+	if step <= current:
+		return
+	Game.flags["tutorial_step"] = step
+	Game.set_objective(text)
+
+
+func _on_plot_tended(action: String) -> void:
+	match action:
+		"till":
+			_tutorial_set(2, "Plant rice seeds in the tilled plot (E).")
+		"plant":
+			_tutorial_set(3, "Water the planted plot (E).")
+		"water":
+			_tutorial_set(4, "Wait for the crop to ripen, then harvest it (E).")
+		"fertilize":
+			_tutorial_set(4, "Wait for the crop to ripen, then harvest it (E).")
+
+
+func _on_gathered(resource: String, _amount: int) -> void:
+	if resource != "wood":
+		return
+	if int(Game.flags.get("tutorial_step", 0)) == 5:
+		_tutorial_set(6, "Split the logs into firewood at the workbench (E).")
+
+
+func _update_tutorial_market() -> void:
+	var step := int(Game.flags.get("tutorial_step", 0))
+	if step == 6 and Game.item_count("firewood") > 0:
+		_tutorial_set(7, "Sell firewood or a harvest at Rafi's stall.")
+	elif step == 7 and int(Game.ledger_today.get("income", 0)) > 0:
+		_tutorial_set(8, "Buy a seed or a tool from Rafi's stall.")
+	elif step == 8 and int(Game.ledger_today.get("expenses", 0)) > 0:
+		_tutorial_set(9, "The village is quiet. Explore, or speak to Elder Rahima by the well.")
 
 
 func _on_village_entered() -> void:
@@ -422,43 +655,54 @@ func _on_village_entered() -> void:
 	if Game.flags.get("village_reached", false):
 		return
 	Game.flags["village_reached"] = true
+	Game.flags["escort_done"] = true
 	Game.checkpoint = Vector2(28 * 32, 33 * 32)
-	if _npcs.has("talukdar"):
-		var farmer: Npc = _npcs["talukdar"]
-		farmer.global_position = builder.tile_pos(42.5, 33.5)
-		farmer.set_facing(Vector2.RIGHT)
+	if _guide != null and is_instance_valid(_guide):
+		_guide.arrive()
 	player.controllable = false
-	await get_tree().create_timer(0.3).timeout
+	# The escort is done: the wood is dangerous again on the way back out.
+	_release_intro_monsters()
+	Audio.play_music("village", 1.2)
+	await get_tree().create_timer(0.4).timeout
 	await dialogue.run("Talukdar", [
 		"There she is. Ashmara. Small, stubborn, and still standing.",
-		"Take this hoe, a watering can, and my old axe. The field south of the plaza is yours.",
-		"Plant these seeds. Water them. In a few days you eat - or you sell.",
+		"You walked the whole road. Most people I find do not.",
 	])
-	Game.add_item("hoe", 1)
-	Game.add_item("water", 1)
-	Game.add_item("axe", 1)
-	Game.add_item("seed_rice", 4)
-	Game.add_item("seed_carrot", 3)
-	Game.add_item("seed_cabbage", 2)
-	Game.add_coins(25)
-	Audio.play_sfx("pickup", 0.05, 0.9)
-	Game.flags["tools_given"] = true
-	Game.set_objective("Till a plot at the farm (south) and plant seeds.")
+	if not bool(Game.flags.get("tools_given", false)):
+		await dialogue.run("Talukdar", [
+			"Take this hoe, a watering can, and my old axe. The field south of the plaza is yours.",
+			"Plant these seeds. Water them. In a few days you eat - or you sell.",
+		])
+		Game.add_item("hoe", 1)
+		Game.add_item("water", 1)
+		Game.add_item("axe", 1)
+		Game.add_item("seed_rice", 4)
+		Game.add_item("seed_carrot", 3)
+		Game.add_item("seed_cabbage", 2)
+		Game.add_coins(25)
+		Audio.play_sfx("pickup", 0.05, 0.9)
+		Game.flags["tools_given"] = true
+		Game.flags["tutorial_step"] = 1
+		Game.set_objective("Take the field path south and till a plot with the hoe (E).")
+	else:
+		Game.set_objective("Take the field path south and till a plot with the hoe (E).")
 	await dialogue.run("Merchant Rafi", [
 		"New face! Rafi runs the stall. Seeds, tonics, a fair price.",
 		"Bring me crops and I will bring you coin. The notice board has supply contracts.",
 	])
 	await _advance_chapter_to(2)
 	player.controllable = true
-	Game.notify("Press I for your satchel.")
+	CombatFX.toast_banner(hud, "ASHMARA VILLAGE")
+	Game.notify("Press I for your satchel. Press E to use a tool or talk.")
 
 
 func _on_harvest(_crop: String) -> void:
 	var harvests := int(Game.flags.get("harvests", 0))
 	if harvests == 1:
-		Game.set_objective("Grow more crops or sell the harvest at the market.")
+		# First harvest: teach the gathering half of the loop before the raid.
+		_tutorial_set(5, "Chop a tree by the road for wood (E with the axe).")
 		Game.start_chapter(3)
-	if harvests >= 2 and not bool(Game.flags.get("raid_done", false)) \
+	elif harvests >= 2 and not bool(Game.flags.get("raid_done", false)) \
 			and not bool(Game.flags.get("raid_started", false)):
 		await get_tree().create_timer(1.2).timeout
 		_start_raid()
@@ -543,7 +787,9 @@ func _restore_raid_if_needed() -> void:
 
 func _talk_to(id: String) -> void:
 	var npc: Npc = _npcs.get(id)
-	if npc == null:
+	if npc == null or _intro_running or _chapter_scene_busy:
+		return
+	if cutscene != null and cutscene.is_playing():
 		return
 	player.controllable = false
 	player.facing = (npc.global_position - player.global_position).normalized()
@@ -1030,7 +1276,12 @@ func _on_player_died() -> void:
 func _retry() -> void:
 	Game.player_health = Game.player_max_health
 	Game.player_stamina = Game.stamina_max()
-	Game.checkpoint = Vector2(27 * 32, 34 * 32)
+	# Dying before the escort ends puts Ashraful back in the clearing and
+	# restarts the walk instead of stranding him in the village early.
+	if not bool(Game.flags.get("village_reached", false)):
+		Game.checkpoint = Vector2(AWAKEN_TILE.x * 32, AWAKEN_TILE.y * 32)
+	else:
+		Game.checkpoint = Vector2(27 * 32, 34 * 32)
 	Router.change_scene("res://src/world/world.tscn")
 
 
@@ -1091,6 +1342,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 # --------------------------------------------------------------- ambience
+var _tutorial_timer := 0.0
+var _control_grace := 0.0
+
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -1102,10 +1357,37 @@ func _process(delta: float) -> void:
 	_update_region_audio()
 	_update_region_visit()
 	_update_escort(delta)
+	_update_guide(delta)
+	_ensure_control(delta)
+	_tutorial_timer -= delta
+	if _tutorial_timer <= 0.0:
+		_tutorial_timer = 0.5
+		_update_tutorial_market()
 	var hour := Game.time_of_day / 60.0
 	for npc in _adventurers:
 		if npc != null and is_instance_valid(npc):
 			npc.tick_schedule(hour, delta)
+
+
+## A safety net against a permanently frozen player: if nothing legitimately
+## owns control (no dialogue, cutscene, panel or intro) the lock is released.
+## A stray early return in a dialogue handler can no longer strand the run.
+func _ensure_control(delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	if player.controllable or player.state == Player.State.DEAD:
+		_control_grace = 0.0
+		return
+	if _intro_running or _dialogue_open() or _any_panel_open():
+		_control_grace = 0.0
+		return
+	if _chapter_scene_busy:
+		_control_grace = 0.0
+		return
+	_control_grace += delta
+	if _control_grace > 2.0:
+		_control_grace = 0.0
+		player.controllable = true
 
 
 func _create_ambient() -> void:
@@ -1267,6 +1549,8 @@ func _take_screenshot(farm_view: bool = false) -> void:
 	await get_tree().create_timer(0.6).timeout
 	var args := OS.get_cmdline_user_args()
 	var settle := 1.0
+	if "--awaken" in args or "--escort" in args or "--arrival" in args:
+		settle = 1.2
 	if "--campaign" in args or "--map" in args or "--journal" in args:
 		# Screenshot runs stage a mid-campaign state so the chapter tracker,
 		# the map and the journal have something real to show.
@@ -1369,6 +1653,8 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		player.global_position = builder.tile_pos(58, 23.5)
 	elif "--guild" in OS.get_cmdline_user_args():
 		player.global_position = builder.tile_pos(34, 26.6)
+	elif "--awaken" in args or "--escort" in args or "--arrival" in args:
+		pass
 	elif farm_view:
 		player.global_position = builder.tile_pos(19, 43)
 	else:
@@ -1382,7 +1668,13 @@ func _take_screenshot(farm_view: bool = false) -> void:
 		file = "shot_guild.png"
 	elif "--pond" in OS.get_cmdline_user_args():
 		file = "shot_pond.png"
-	if "--map" in args:
+	if "--awaken" in args:
+		file = "shot_awaken.png"
+	elif "--escort" in args:
+		file = "shot_escort.png"
+	elif "--arrival" in args:
+		file = "shot_arrival.png"
+	elif "--map" in args:
 		file = "shot_map.png"
 	elif "--journal" in args:
 		file = "shot_journal.png"
@@ -1408,6 +1700,39 @@ func _take_screenshot(farm_view: bool = false) -> void:
 	img.save_png(path)
 	print("SCREENSHOT ", path, " at ", player.global_position)
 	_shot_done = true
+	get_tree().quit()
+
+
+## Windowed frame-time sample used by PERFORMANCE_REPORT.md. It walks the
+## player through the village while measuring wall-clock frame pacing, process
+## time, node count and memory, then quits so the run cannot be left open.
+func _run_perf_probe() -> void:
+	await get_tree().create_timer(1.2).timeout
+	player.global_position = builder.tile_pos(28, 36)
+	await get_tree().create_timer(0.8).timeout
+	var samples: Array[float] = []
+	var start := Time.get_ticks_usec()
+	var last := start
+	for i in 600:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		samples.append(float(now - last) / 1000.0)
+		last = now
+		if i == 200 or i == 400:
+			player.global_position = builder.tile_pos(34 + (i / 200) * 6, 31)
+	var elapsed := float(Time.get_ticks_usec() - start) / 1000000.0
+	samples.sort()
+	var total := 0.0
+	for ms in samples:
+		total += ms
+	var p95 := samples[int(float(samples.size()) * 0.95)]
+	var worst := samples[samples.size() - 1]
+	print("PERF PROBE frames=%d seconds=%.2f avg_ms=%.2f p95_ms=%.2f worst_ms=%.2f fps=%.1f nodes=%d mem_mb=%.1f video_mb=%.1f enemies=%d"
+		% [samples.size(), elapsed, total / float(samples.size()), p95, worst,
+			float(samples.size()) / maxf(0.01, elapsed), get_tree().get_node_count(),
+			float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0,
+			float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0,
+			get_tree().get_nodes_in_group("enemies").size()])
 	get_tree().quit()
 
 

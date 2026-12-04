@@ -23,6 +23,10 @@ var rng := RandomNumberGenerator.new()
 var terrain: PackedByteArray
 var blocked: PackedByteArray
 var path_cells: PackedByteArray
+## Cells kept clear of scenery: spawn clearings, the opening escort corridor
+## and every mandatory interaction. Reserved before vegetation is scattered,
+## so a protected route can never grow a tree after the fact.
+var reserved: PackedByteArray
 var tileset_data: Dictionary
 var plots: Array[FarmPlot] = []
 var anchors: Dictionary = {}
@@ -48,6 +52,8 @@ func build(ground_layer: TileMapLayer, overlay_layer: TileMapLayer, entity_root:
 	blocked.resize(W * H)
 	path_cells = PackedByteArray()
 	path_cells.resize(W * H)
+	reserved = PackedByteArray()
+	reserved.resize(W * H)
 
 	tileset_data = TileLibrary.build()
 	ground.tile_set = tileset_data["tileset"]
@@ -67,9 +73,13 @@ func build(ground_layer: TileMapLayer, overlay_layer: TileMapLayer, entity_root:
 	_reserve_pens()
 	_decorate_village()
 	_decorate_pond()
+	# Reserve every protected cell before the vegetation pass runs. The old
+	# order scattered trees first and only then marked the spawn clearings,
+	# which is why canopies could swallow the awakening spot and the road.
+	_reserve_spawn_clearings()
+	_reserve_escort_corridor()
 	_scatter_vegetation()
 	_clear_reserved()
-	_block_spawn_clearings()
 
 
 # ------------------------------------------------------------------ terrain
@@ -520,7 +530,7 @@ func _scatter_vegetation() -> void:
 	for y in H:
 		for x in W:
 			var idx := _idx(x, y)
-			if blocked[idx] == 1 or path_cells[idx] == 1:
+			if blocked[idx] == 1 or path_cells[idx] == 1 or reserved[idx] == 1:
 				continue
 			if terrain[idx] == WATER or terrain[idx] == STONE:
 				continue
@@ -575,14 +585,24 @@ func _scatter_vegetation() -> void:
 	# framing trees around the pond and the road
 	for p: Vector2 in [Vector2(54, 14), Vector2(63, 14), Vector2(54, 24), Vector2(63, 24), Vector2(44, 30), Vector2(44, 36)]:
 		_add_tree(int(p.x), int(p.y))
-	# a few big trees near the start clearing for depth
-	for p: Vector2 in [Vector2(65, 42), Vector2(73, 43), Vector2(70, 49), Vector2(63, 47)]:
+	# A few big trees frame the start clearing for depth, held far enough back
+	# that their canopies cannot cover Talukdar or the first stretch of road.
+	for p: Vector2 in [Vector2(64, 41), Vector2(76, 46), Vector2(72, 50), Vector2(63, 49)]:
 		_add_tree(int(p.x), int(p.y))
 
 
 func _add_tree(x: int, y: int) -> void:
-	if blocked[_idx(x, y)] == 1:
+	if blocked[_idx(x, y)] == 1 or reserved[_idx(x, y)] == 1:
 		return
+	# A canopy reaches roughly two tiles past its trunk. A tree whose leaves
+	# would hang over the escort road or the awakening clearing is refused
+	# outright, so the guide can never disappear inside foliage.
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var rx := x + dx
+			var ry := y + dy
+			if in_bounds(rx, ry) and reserved[_idx(rx, ry)] == 1:
+				return
 	var node := RESOURCE_SCENE.instantiate() as ResourceNode
 	if node == null:
 		return
@@ -638,14 +658,43 @@ func _clear_reserved() -> void:
 					blocked[_idx(xx, yy)] = 0
 
 
-func _block_spawn_clearings() -> void:
-	for p: Vector2 in [Vector2(69, 45), Vector2(71, 44), Vector2(34, 32), Vector2(58, 38)]:
-		for dy in range(-2, 3):
-			for dx in range(-2, 3):
+func _reserve_spawn_clearings() -> void:
+	# The awakening clearing is deliberately generous: Talukdar stands in it and
+	# the camera must be able to show both of them.
+	for p: Vector2 in [Vector2(69, 45), Vector2(71, 44), Vector2(34, 32), Vector2(58, 38),
+			Vector2(44, 33), Vector2(47, 33), Vector2(30, 33)]:
+		var radius := 4 if p == Vector2(69, 45) else 2
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
 				var xx := int(p.x) + dx
 				var yy := int(p.y) + dy
 				if in_bounds(xx, yy):
-					blocked[_idx(xx, yy)] = 1
+					reserved[_idx(xx, yy)] = 1
+
+
+## The road Talukdar walks. Three tiles wide, reserved before scattering, and
+## laid exactly on the painted path so the player can follow it on foot.
+func _reserve_escort_corridor() -> void:
+	var route: Array = [Vector2(69, 45), Vector2(66, 43), Vector2(60, 40),
+		Vector2(53, 36), Vector2(47, 33), Vector2(40, 32), Vector2(33, 32)]
+	for i in route.size() - 1:
+		var a: Vector2 = route[i]
+		var b: Vector2 = route[i + 1]
+		var steps := int(a.distance_to(b) * 2.0)
+		for s in steps + 1:
+			var p := a.lerp(b, float(s) / float(maxi(1, steps)))
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var xx := int(p.x) + dx
+					var yy := int(p.y) + dy
+					if in_bounds(xx, yy):
+						reserved[_idx(xx, yy)] = 1
+
+
+func is_reserved(tx: int, ty: int) -> bool:
+	if not in_bounds(tx, ty):
+		return true
+	return reserved[_idx(tx, ty)] == 1
 
 
 func is_blocked(tx: int, ty: int) -> bool:

@@ -201,6 +201,10 @@ var _telegraph: Sprite2D = null
 var _sprite_scale := 1.0
 var _sprite_tint := Color.WHITE
 var is_exam := false
+## Set by the world for monsters that share the opening escort corridor. A
+## passive monster keeps breathing and patrolling but never hunts the player
+## until the introduction is over or the player hits it first.
+var passive := false
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 @onready var hurtbox: Hurtbox = $Hurtbox
@@ -264,6 +268,19 @@ func _ready() -> void:
 	health_bar.visible = false
 
 
+## Hostile engagement requires a live, controllable player. Dialogues,
+## cutscenes, panels and the opening escort all lock control, which used to
+## leave monsters free to chew on a player who could not answer.
+func _hunting_allowed() -> bool:
+	if passive or dead:
+		return false
+	if player == null or not is_instance_valid(player):
+		return false
+	if not _player_alive():
+		return false
+	return player.controllable
+
+
 func _physics_process(delta: float) -> void:
 	_state_time += delta
 	_cooldown = maxf(0.0, _cooldown - delta)
@@ -285,6 +302,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if player == null or not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Player
+	# A wind-up or chase that loses its right to fight (dialogue, panel, the
+	# escort) is cancelled instead of landing a free hit on a locked player.
+	if not _hunting_allowed() and state in [State.ALERT, State.CHASE, State.WINDUP,
+			State.ATTACK, State.RETREAT]:
+		state = State.IDLE
+		_state_time = 0.0
+		velocity = Vector2.ZERO
+		_enable_hitbox(false)
+		_telegraph.visible = false
 	match state:
 		State.IDLE, State.PATROL:
 			_handle_idle(delta)
@@ -310,7 +336,7 @@ func _physics_process(delta: float) -> void:
 
 func _handle_idle(delta: float) -> void:
 	velocity = velocity.move_toward(Vector2.ZERO, 700.0 * delta)
-	if player != null and _player_alive() and global_position.distance_to(player.global_position) < detect_range:
+	if _hunting_allowed() and global_position.distance_to(player.global_position) < detect_range:
 		_begin_alert()
 		return
 	_patrol_wait -= delta
@@ -347,6 +373,9 @@ func _handle_chase(delta: float) -> void:
 		return
 	if kind == "boss":
 		_update_boss_phase()
+	if not _hunting_allowed():
+		state = State.IDLE
+		return
 	var dist := global_position.distance_to(player.global_position)
 	if dist > detect_range * 1.9:
 		state = State.IDLE
@@ -706,6 +735,8 @@ func receive_hit(amount: float, from: Vector2, knockback: float, heavy: bool = f
 		_attacker: Node = null) -> void:
 	if dead:
 		return
+	# Hitting a dozing monster ends its grace period immediately.
+	passive = false
 	if _vulnerable > 0.0:
 		amount *= 1.5
 		CombatFX.popup(get_parent(), global_position - Vector2(0, 46), "WEAK", UITheme.GOLD)

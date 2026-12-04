@@ -6,6 +6,9 @@ extends Node2D
 ## different times and at different quality.
 
 signal harvested(crop_id: String)
+## Emitted for each step of the plot loop so the opening tutorial can follow
+## what the player actually did instead of guessing from the objective text.
+signal tended(action: String)
 
 var plot_id := ""
 var expansion := 0
@@ -146,6 +149,7 @@ func _on_used(player: Node) -> void:
 		Audio.play_sfx("kick", 0.14, 0.35)
 		CombatFX.effect(get_parent(), global_position, "dust")
 		Game.notify("Soil tilled. Plant a seed.")
+		tended.emit("till")
 	elif crop == "":
 		var seed_id := _first_seed()
 		if seed_id == "":
@@ -162,6 +166,7 @@ func _on_used(player: Node) -> void:
 		water_days = 0
 		Audio.play_sfx("plant", 0.08, 0.7)
 		Game.notify("Planted %s. Water it to help it grow." % String(_crop_data().get("name", crop)))
+		tended.emit("plant")
 	elif harvest_ready:
 		_harvest()
 	elif not watered:
@@ -173,6 +178,7 @@ func _on_used(player: Node) -> void:
 		Audio.play_sfx("pickup", 0.12, 0.45)
 		CombatFX.effect(get_parent(), global_position, "dust")
 		Game.notify("Watered. It will grow now.")
+		tended.emit("water")
 	elif fertilizer == "" and Game.item_count("compost") > 0:
 		Game.remove_item("compost", 1)
 		fertilizer = "compost"
