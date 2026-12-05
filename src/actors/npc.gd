@@ -50,7 +50,23 @@ func tick_schedule(hour: float, delta: float) -> void:
 	set_facing(dir)
 	if sprite.sprite_frames and sprite.sprite_frames.has_animation("walk_%s" % face_dir):
 		sprite.play("walk_%s" % face_dir)
-	global_position = global_position.move_toward(target, walk_speed * delta)
+	# Collision-aware step: do not walk into world geometry or through the
+	# player. The next position is tested against the solid layer before it is
+	# applied, so a blocked NPC simply waits for its route to clear.
+	var next := global_position.move_toward(target, walk_speed * delta)
+	var space := get_world_2d().direct_space_state if is_inside_tree() else null
+	if space != null:
+		var query := PhysicsPointQueryParameters2D.new()
+		query.position = next
+		query.collision_mask = 1
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		if not space.intersect_point(query).is_empty():
+			return
+	var player_node := get_tree().get_first_node_in_group("player")
+	if player_node is Node2D and next.distance_to((player_node as Node2D).global_position) < 20.0:
+		return
+	global_position = next
 
 
 func set_facing(dir: Vector2) -> void:

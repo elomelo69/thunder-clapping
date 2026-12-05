@@ -334,7 +334,11 @@ func _fade_to(mode: String, time: float) -> void:
 
 
 func _flash_white(time: float) -> void:
-	_flash.color.a = 0.95
+	var reduce := false
+	var game := get_node_or_null("/root/Game")
+	if game != null:
+		reduce = bool(game.get("reduce_flashes"))
+	_flash.color.a = 0.33 if reduce else 0.95
 	var tw := create_tween()
 	tw.tween_property(_flash, "color:a", 0.0, maxf(0.05, time))
 	await tw.finished

@@ -2467,6 +2467,14 @@ func _test_phase8() -> void:
 	check(world._villagers.size() == 1, "one ordinary villager wanders the plaza")
 	check(not (world._villagers[0].schedule as Array).is_empty(),
 		"the wandering villager carries a routine")
+	check(Audio.has_method("play_sfx_at"), "positional one-shot audio API exists")
+	check(InputMap.has_action("interact") and InputMap.action_get_events("interact").any(
+		func(ev: InputEvent) -> bool: return ev is InputEventJoypadButton),
+		"controller buttons are bound to gameplay actions")
+	var npc_probe := Npc.new()
+	check(npc_probe.has_method("tick_schedule"), "NPC routines remain schedulable")
+	npc_probe.queue_free()
+	await get_tree().process_frame
 	world.queue_free()
 	await get_tree().process_frame
 	check(Engine.time_scale == 1.0, "time scale is restored after Phase 8 checks")

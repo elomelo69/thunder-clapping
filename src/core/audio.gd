@@ -103,6 +103,7 @@ func _ready() -> void:
 		p.max_distance = 260.0
 		p.attenuation = 1.2
 		add_child(p)
+		p.finished.connect(_on_positional_finished.bind(p))
 		_positional.append(p)
 	Game.settings_changed.connect(apply_volumes)
 	apply_volumes()
@@ -417,6 +418,45 @@ func play_sfx(sound: String, pitch_jitter: float = 0.05, volume: float = 1.0,
 	p.play()
 
 
+func play_sfx_at(sound: String, position: Vector2, pitch_jitter: float = 0.05,
+		volume: float = 1.0, bus_override: String = "", max_distance: float = 260.0) -> void:
+	## One-shot positional effect: the same voice limits and rate limiting as
+	## play_sfx, but routed through the 2D positional pool so distance and
+	## panning apply. Headless builds return immediately.
+	if _headless:
+		return
+	var now := Time.get_ticks_msec()
+	var last := int(_sfx_last.get(sound, -SFX_MIN_GAP_MS))
+	if now - last < SFX_MIN_GAP_MS:
+		return
+	if int(_sfx_live.get(sound, 0)) >= SFX_VOICE_LIMIT:
+		return
+	var stream := _stream(SFX_DIR + sound + ".wav", false)
+	if stream == null:
+		return
+	var p: AudioStreamPlayer2D = _free_positional()
+	if p == null:
+		return
+	var bus := bus_override if bus_override != "" else bus_for_sound(sound)
+	p.bus = bus
+	p.stream = stream
+	p.global_position = position
+	p.max_distance = maxf(40.0, max_distance)
+	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+	p.volume_db = linear_to_db(clampf(volume, 0.0001, 1.0))
+	_sfx_last[sound] = now
+	_sfx_live[sound] = int(_sfx_live.get(sound, 0)) + 1
+	p.set_meta("sound", sound)
+	p.play()
+
+
+func _on_positional_finished(p: AudioStreamPlayer2D) -> void:
+	var sound := String(p.get_meta("sound", ""))
+	if sound == "":
+		return
+	_sfx_live[sound] = maxi(0, int(_sfx_live.get(sound, 0)) - 1)
+
+
 func _next_free(pool: Array, start: int) -> AudioStreamPlayer:
 	for i in pool.size():
 		var idx := (start + i) % pool.size()
@@ -452,6 +492,7 @@ func loop_positional(key: String, sound: String, position: Vector2,
 	p.global_position = position
 	p.max_distance = maxf(40.0, max_distance)
 	p.volume_db = volume_db
+	p.set_meta("sound", "")
 	if not p.playing:
 		p.play()
 	return true

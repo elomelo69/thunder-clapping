@@ -259,13 +259,73 @@ func _install_input() -> void:
 		"power": [KEY_Q],
 	}
 	for action: String in actions:
-		if InputMap.has_action(action):
-			continue
-		InputMap.add_action(action)
-		for key: int in actions[action]:
-			var ev := InputEventKey.new()
-			ev.physical_keycode = key
-			InputMap.action_add_event(action, ev)
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+			for key: int in actions[action]:
+				var ev := InputEventKey.new()
+				ev.physical_keycode = key
+				InputMap.action_add_event(action, ev)
+		# Basic gamepad support: every keyboard action also answers to a
+		# controller button or stick, so a pad can drive the whole game.
+		_add_controller_events(action)
+
+
+func _add_controller_events(action: String) -> void:
+	match action:
+		"move_left":
+			_add_joy_axis(action, 0, -1.0)
+			_add_joy_button(action, 13)
+		"move_right":
+			_add_joy_axis(action, 0, 1.0)
+			_add_joy_button(action, 14)
+		"move_up":
+			_add_joy_axis(action, 1, -1.0)
+			_add_joy_button(action, 11)
+		"move_down":
+			_add_joy_axis(action, 1, 1.0)
+			_add_joy_button(action, 12)
+		"sprint":
+			_add_joy_button(action, 9)
+		"light_attack":
+			_add_joy_button(action, 2)
+		"heavy_attack":
+			_add_joy_button(action, 3)
+		"dodge":
+			_add_joy_button(action, 0)
+		"block":
+			_add_joy_button(action, 10)
+		"interact":
+			_add_joy_button(action, 1)
+		"pause":
+			_add_joy_button(action, 6)
+		"inventory":
+			_add_joy_button(action, 4)
+		"map":
+			_add_joy_button(action, 5)
+		"journal":
+			_add_joy_button(action, 7)
+		"power":
+			_add_joy_button(action, 8)
+
+
+func _add_joy_button(action: String, button: int) -> void:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton and int(ev.button_index) == button:
+			return
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	InputMap.action_add_event(action, e)
+
+
+func _add_joy_axis(action: String, axis: int, value: float) -> void:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadMotion and int(ev.axis) == axis \
+				and signf(float(ev.axis_value)) == signf(value):
+			return
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
+	InputMap.action_add_event(action, e)
 
 
 func start_new_run() -> void:

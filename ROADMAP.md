@@ -256,6 +256,20 @@ adventure direction only.
       windowed re-sample at 6.94 ms average frame time. Branch `phase-8/immersion-polish`;
       `main` untouched.
 
+## Phase 8.1 — complete immersion and gameplay polish (done)
+
+- [x] Fewer flashes now scales the world and region lightning pulses, the camera
+      shake and the cutscene white flash.
+- [x] NPC daily movement tests the next step against world geometry and the
+      player before applying it.
+- [x] Basic gamepad buttons and sticks are bound to every keyboard action at
+      runtime.
+- [x] Positional audio extended to monster deaths and animal pens through a new
+      `Audio.play_sfx_at` one-shot API.
+- [x] 2,292 automated checks passing (3 new Phase 8 checks), clean import and
+      windowed launch verified. Branch `phase-8.1/complete-immersion`; `main`
+      untouched.
+
 ## Next — deepening the life sim
 
 1. **Villager routines.** Relationships and gifts now exist, but only the three guild adventurers

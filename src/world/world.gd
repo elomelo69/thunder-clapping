@@ -1316,8 +1316,10 @@ func _on_level_up(lv: int) -> void:
 
 
 func _on_lightning() -> void:
-	_lightning = 1.0
-	player.camera.shake(2.0, 0.3)
+	# Fewer flashes keeps the world lightning to a short, dim pulse instead of
+	# a full-screen white-out; the camera shake follows the same scaling.
+	_lightning = 0.35 if Game.reduce_flashes else 1.0
+	player.camera.shake(0.7 if Game.reduce_flashes else 2.0, 0.3)
 
 
 func _on_player_died() -> void:

@@ -102,7 +102,7 @@ func interact(_player: Node) -> void:
 			CombatFX.popup(get_parent(), global_position - Vector2(0, 38),
 				", ".join(parts), UITheme.GREEN)
 			Audio.play_sfx("pickup", 0.05, 0.9)
-			Audio.play_sfx("cluck" if is_coop() else "moo", 0.08, 0.6)
+			Audio.play_sfx_at("cluck" if is_coop() else "moo", global_position, 0.08, 0.6)
 			Game.notify("Collected " + ", ".join(parts))
 		_refresh_prompt()
 		return

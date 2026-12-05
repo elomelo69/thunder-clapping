@@ -768,7 +768,7 @@ func _die() -> void:
 	_play("death")
 	collision_layer = 0
 	collision_mask = 0
-	Audio.play_sfx("death", 0.1, 0.8)
+	Audio.play_sfx_at("death", global_position, 0.1, 0.8, "Combat")
 	Game.add_xp(xp_reward)
 	Game.register_kill(kind)
 	if coin_reward > 0:

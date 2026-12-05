@@ -370,7 +370,7 @@ func _leave() -> void:
 
 func _on_lightning() -> void:
 	if player != null and player.camera:
-		player.camera.shake(1.5, 0.25)
+		player.camera.shake(0.5 if Game.reduce_flashes else 1.5, 0.25)
 
 
 func _on_died() -> void:

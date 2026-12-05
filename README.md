@@ -342,12 +342,14 @@ Phase 6 captures (also in `docs/screenshots/`):
   it catches runaway inflation and negative inventories but does not judge fun or pacing.
 - Enemy navigation is direct steering, not navmesh pathfinding, so dense tree clusters can snag them.
 - One save slot; no cloud or per-character saves.
-- Keyboard + mouse only; no gamepad mapping yet.
+- Basic gamepad mapping is installed at runtime (sticks and buttons for movement,
+  combat, interaction, panels and the power); remappable bindings and on-screen
+  glyph prompts are still missing.
 - Audio quality was verified by measurement, not by ear: the mix was probed in a real windowed run
   (bus peaks and limiter output) and every asset was analysed for clipping, DC, loop seams and fade
   dips, but nobody has listened to a full session on speakers or headphones. `AUDIO_SYSTEM.md` has
   a ten-point listening checklist for a human pass.
-- Positional audio is hooked for the plaza fire and the pond only; monsters, NPC chatter and
+- Positional audio now also covers monster deaths and animal pens; NPC chatter and
   crafting stations still play through the global pools.
 - The title screen and story event chain have not been exercised end-to-end by automated input tests
   (see `TEST_REPORT.md`).
